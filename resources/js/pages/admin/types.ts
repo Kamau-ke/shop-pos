@@ -1,0 +1,28 @@
+import type { Role } from '../../types/types';
+
+export type AdminSection =
+    | 'Dashboard'
+    | 'Products'
+    | 'Reports'
+    | 'End of day'
+    | 'Staff'
+    | 'Settings';
+export interface StaffMember {
+    id: number;
+    name: string;
+    contact: string;
+    role: Role;
+    active: boolean;
+    pin?: string;
+}
+export interface SettingsData {
+    shopName: string;
+    address: string;
+    phone: string;
+    header: string;
+    footer: string;
+    paper: string;
+    blockOutOfStock: boolean;
+    allowDiscount: boolean;
+    currency: string;
+}
