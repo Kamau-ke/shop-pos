@@ -13,7 +13,11 @@ return new class extends Migration
     {
         Schema::create('categories', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('shop_id')->constrained()->cascadeOnDelete();
+            $table->string('name');
             $table->timestamps();
+
+            $table->unique(['shop_id', 'name']);
         });
     }
 

@@ -6,25 +6,21 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            //
-            $table->string('role')->default('cashier');
+            $table->foreignId('shop_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('phone', 32)->nullable()->unique();
+            $table->boolean('active')->default(true);
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            //
-            $table->dropColumn('role');
+            $table->dropUnique('users_phone_unique');
+            $table->dropConstrainedForeignId('shop_id');
+            $table->dropColumn(['phone', 'active']);
         });
     }
 };

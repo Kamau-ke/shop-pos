@@ -13,6 +13,10 @@ return new class extends Migration
     {
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('sale_id')->constrained()->cascadeOnDelete();
+            $table->enum('method', ['cash', 'mpesa', 'card', 'credit']);
+            $table->decimal('amount', 12, 2);
+            $table->string('reference', 100)->nullable();
             $table->timestamps();
         });
     }
