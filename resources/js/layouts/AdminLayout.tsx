@@ -43,9 +43,14 @@ export default function AdminLayout({
     return (
         <div className="admin-shell">
             <aside className="admin-sidebar">
+                <div className="admin-brand-lockup">
+                    <span className="admin-brandmark">S</span>
+                    <span><strong>Shopkeeper</strong><small>MANAGER WORKSPACE</small></span>
+                </div>
                 <strong className="admin-shop-name">
                     {shopName || '[SHOP NAME]'}
                 </strong>
+                <span className="admin-nav-caption">MANAGE YOUR BUSINESS</span>
                 <nav>
                     {navigation.map(({ label, icon: Icon }) => (
                         <button
@@ -71,9 +76,16 @@ export default function AdminLayout({
             </aside>
             <main className="admin-main">
                 <header className="admin-mobile-head">
-                    <strong>{shopName || '[SHOP NAME]'}</strong>
-                    <button onClick={onBack}>Back to sale</button>
+                    <div className="admin-mobile-brand"><span className="admin-brandmark">S</span><strong>{shopName || '[SHOP NAME]'}</strong></div>
+                    <button onClick={onBack}><ShoppingCart size={15} /> Sale</button>
                 </header>
+                <nav className="admin-mobile-nav" aria-label="Owner navigation">
+                    {navigation.map(({ label, icon: Icon }) => (
+                        <button key={label} className={section === label || (section === 'End of day' && label === 'Reports') ? 'active' : ''} onClick={() => onNavigate(label)}>
+                            <Icon size={16} /><span>{label}</span>
+                        </button>
+                    ))}
+                </nav>
                 {children}
                 {toast && <div className="toast">{toast}</div>}
             </main>
