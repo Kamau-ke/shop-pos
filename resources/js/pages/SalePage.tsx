@@ -11,7 +11,7 @@ import HeldSalesPage, { type HeldSale } from './HeldSalesPage';
 import SalesHistoryPage, { createSampleSales } from './SalesHistoryPage';
 import AdminPage from './AdminPage';
 
-interface SalePageProps { onLogout: () => void; onComplete: (sale: Sale) => void }
+// interface SalePageProps { onLogout: () => void; onComplete: (sale: Sale) => void }
 
 export default function SalePage({ onLogout, onComplete }: SalePageProps) {
   const [search, setSearch] = useState('');

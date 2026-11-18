@@ -35,22 +35,22 @@ class Product extends Model
         ];
     }
 
-    public function shop(): BelongsTo
+    public function shop()
     {
         return $this->belongsTo(shop::class);
     }
 
-    public function category(): BelongsTo
+    public function category()
     {
         return $this->belongsTo(category::class);
     }
 
-    public function stockMovements(): HasMany
+    public function stockMovements()
     {
         return $this->hasMany(StockMovement::class);
     }
 
-    public function saleItems(): HasMany
+    public function saleItems()
     {
         return $this->hasMany(SaleItem::class);
     }
