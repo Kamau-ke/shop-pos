@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import type { Sale } from '../types';
 import PageLayout from '../components/PageLayout';
 
-interface Props { sales: Sale[]; onBack: () => void; onLogout: () => void }
+interface Props { sales: Sale[]; onBack: () => void; onAdmin: () => void; onLogout: () => void }
 
 export function createSampleSales(): Sale[] {
   const now = new Date();
@@ -26,7 +26,7 @@ export function createSampleSales(): Sale[] {
 const paymentLabel: Record<Sale['payments'][number]['method'], string> = { cash: 'Cash', mpesa: 'M-Pesa', card: 'Card', credit: 'Credit' };
 const money = (amount: number) => amount.toLocaleString('en-KE');
 
-export default function SalesHistoryPage({ sales, onBack, onLogout }: Props) {
+export default function SalesHistoryPage({ sales, onBack, onAdmin, onLogout }: Props) {
   const [day, setDay] = useState<'today' | 'yesterday'>('today');
   const [query, setQuery] = useState('');
   const [selectedSale, setSelectedSale] = useState<Sale | null>(null);
@@ -36,7 +36,7 @@ export default function SalesHistoryPage({ sales, onBack, onLogout }: Props) {
     const end = new Date(start); end.setDate(end.getDate() + 1);
     return sales.filter(sale => { const created = new Date(sale.createdAt); return created >= start && created < end && sale.receiptNo.toLowerCase().includes(query.trim().toLowerCase()); }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [sales, day, query]);
-  return <PageLayout className="history-page" actions={<><button className="held-outline" onClick={selectedSale ? () => setSelectedSale(null) : onBack}><ArrowLeft size={15}/>{selectedSale ? 'Back to history' : 'Back to sale'}</button><button className="held-outline" onClick={onLogout}><LogOut size={15}/>Log out</button></>}>
+  return <PageLayout className="history-page" onAdmin={onAdmin} actions={<><button className="held-outline" onClick={selectedSale ? () => setSelectedSale(null) : onBack}><ArrowLeft size={15}/>{selectedSale ? 'Back to history' : 'Back to sale'}</button><button className="held-outline" onClick={onLogout}><LogOut size={15}/>Log out</button></>}>
     <main className="history-content">{selectedSale ? <section className="history-detail"><h1>Sale detail</h1><p className="history-detail-subtitle">Receipt {selectedSale.receiptNo} · {new Date(selectedSale.createdAt).toLocaleString('en-KE')}</p><div className="history-table-wrap"><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>{selectedSale.items.map(item => <tr key={item.id}><td>{item.name}</td><td>{item.quantity}</td><td>{money(item.unitPrice)}</td><td>{money(item.lineTotal)}</td></tr>)}</tbody><tfoot><tr><td colSpan={3}>Total</td><td>{money(selectedSale.total)}</td></tr></tfoot></table><div className="history-payment"><span>Payment</span><strong>{selectedSale.payments.map(payment => paymentLabel[payment.method]).join(', ')}</strong></div></div></section> : <><h1>Sales history</h1><div className="history-filters"><div className="history-day-tabs"><button className={day === 'today' ? 'active' : ''} onClick={() => setDay('today')}>Today</button><button className={day === 'yesterday' ? 'active' : ''} onClick={() => setDay('yesterday')}>Yesterday</button></div><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search receipt number" aria-label="Search receipt number" /></div><div className="history-table-wrap"><table className="history-table"><thead><tr><th>Receipt</th><th>Time</th><th>Items</th><th>Total</th><th>Method</th><th>Status</th><th>Action</th></tr></thead><tbody>{visibleSales.map(sale => <tr key={sale.id}><td>{sale.receiptNo}</td><td>{new Date(sale.createdAt).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false })}</td><td>{sale.items.reduce((sum, item) => sum + item.quantity, 0)}</td><td>{money(sale.total)}</td><td>{sale.payments.map(payment => paymentLabel[payment.method]).join(', ')}</td><td className={sale.status === 'voided' ? 'history-voided' : ''}>{sale.status === 'completed' ? 'Completed' : sale.status.charAt(0).toUpperCase() + sale.status.slice(1)}</td><td><button className="history-view" onClick={() => setSelectedSale(sale)}>View</button></td></tr>)}</tbody></table>{visibleSales.length === 0 && <div className="history-no-results">No sales found for this date.</div>}</div><p className="history-note">Sale detail shows items and payments. Void and refund are shown only to managers and owners.</p></>}</main>
   </PageLayout>;
 }

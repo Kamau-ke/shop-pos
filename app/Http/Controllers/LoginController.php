@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
@@ -15,19 +19,37 @@ class LoginController extends Controller
 
     public function login(Request $request)
     {
-        // Handle user login logic here
-        $credentials=$request->validate([
-            'email'=>'required|email',
-            'password'=>'required|string'
+        $credentials = $request->validate([
+            'identifier' => ['required', 'string'],
+            'password' => ['required', 'string'],
         ]);
 
-        if(Auth::attempt($credentials)){
-            $request->session()->regenerate();
-            return redirect()->intended('dashboard');
+        $field = filter_var($credentials['identifier'], FILTER_VALIDATE_EMAIL)
+            ? 'email'
+            : 'phone';
+        $user = User::query()
+            ->where($field, $credentials['identifier'])
+            ->where('active', true)
+            ->first();
+
+        if (!$user || !Hash::check($credentials['password'], $user->password)) {
+            throw ValidationException::withMessages([
+                'identifier' => 'The phone or email and password do not match.',
+            ]);
         }
-        return back()->withErrors([
-            'email'=>'The provided credentials do not match our records.',
-        ])->onlyInput('email');
-        
+
+        Auth::login($user);
+        $request->session()->regenerate();
+
+        return redirect()->intended('/');
+    }
+
+    public function logout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login');
     }
 }

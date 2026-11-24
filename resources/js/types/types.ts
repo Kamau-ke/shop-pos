@@ -1,11 +1,11 @@
-export type Role = 'owner' | 'manager' | 'cashier';
+export type Role = 'owner' | 'manager' | 'supervisor' | 'cashier';
 export type PaymentMethod = 'cash' | 'mpesa' | 'card' | 'credit';
 export type SaleStatus = 'completed' | 'voided' | 'refunded' | 'held';
 export type StockReason = 'sale' | 'restock' | 'adjustment' | 'void';
 export interface Shop { id: number; name: string; address?: string; phone?: string; receiptFooter?: string; currency: string }
 export interface User { id: number; shopId: number; name: string; phone?: string; role: Role; active: boolean }
 export interface Category { id: number; shopId: number; name: string }
-export interface Product { id: number; shopId: number; categoryId: number | null; name: string; sku?: string; barcode?: string; buyingPrice: number; sellingPrice: number; stock: number; reorderLevel: number; active: boolean }
+export interface Product { id: number; shopId: number; categoryId: number | null; name: string; sku?: string; barcode?: string; buyingPrice: number; sellingPrice: number; stock: number; reorderLevel: number; active: boolean; supplier?: string; vatCategory?: 'standard' | 'zero-rated' | 'exempt'; trackExpiry?: boolean; expiryDate?: string }
 export interface CartItem { productId: number; name: string; unitPrice: number; quantity: number }
 export interface SaleItem { id: number; saleId: number; productId: number; name: string; unitPrice: number; quantity: number; lineTotal: number }
 export interface Payment { id: number; saleId: number; method: PaymentMethod; amount: number; reference?: string }

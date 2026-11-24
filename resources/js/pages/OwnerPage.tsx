@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { usePage } from '@inertiajs/react';
 import {
     ArrowUpRight,
     Boxes,
@@ -31,6 +32,8 @@ function dateKey(date: Date) {
 }
 
 export default function OwnerPage() {
+    const { shopName } = usePage<{ shopName?: string }>().props;
+    const title = shopName || 'Your shop';
     const [range, setRange] = useState<Range>('7 days');
     const sales = useMemo(() => load<Sale[]>('pos-sales-history', createSampleSales()), []);
     const inventory = useMemo(() => load<Product[]>('pos-products', seedProducts), []);
@@ -75,8 +78,8 @@ export default function OwnerPage() {
     return (
         <div className="owner-page">
             <aside className="owner-sidebar">
-                <div className="owner-brand"><span className="owner-mark">S</span><span><strong>Shopkeeper</strong><small>OWNER WORKSPACE</small></span></div>
-                <div className="owner-shop"><span className="owner-shop-icon">K</span><span><strong>Karibu Mart</strong><small>Single location</small></span><ChevronDown size={15} /></div>
+                <div className="owner-brand"><span className="owner-mark">{title[0]?.toUpperCase() || 'S'}</span><span><strong>{title}</strong><small>OWNER WORKSPACE</small></span></div>
+                <div className="owner-shop"><span className="owner-shop-icon">{title[0]?.toUpperCase() || 'S'}</span><span><strong>{title}</strong><small>Single location</small></span><ChevronDown size={15} /></div>
                 <span className="owner-nav-caption">BUSINESS</span>
                 <a className="owner-nav active" href="#overview"><LayoutDashboard size={17} />Overview</a>
                 <a className="owner-nav" href="#inventory"><Boxes size={17} />Inventory</a>
@@ -86,7 +89,7 @@ export default function OwnerPage() {
             </aside>
 
             <main className="owner-main" id="overview">
-                <header className="owner-topbar"><div className="owner-breadcrumb">Karibu Mart <span>/</span> Owner</div><div className="owner-live"><i /> Store is open <span>·</span> Updated {updatedAt}</div></header>
+                <header className="owner-topbar"><div className="owner-breadcrumb">{title} <span>/</span> Owner</div><div className="owner-live"><i /> Store is open <span>·</span> Updated {updatedAt}</div></header>
                 <section className="owner-heading"><div><span className="owner-eyebrow">{new Date().toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase()}</span><h1>Good afternoon, owner</h1><p>Here’s how your shop is doing.</p></div><a className="owner-primary-link" href="/admin"><BriefcaseBusiness size={16} />Manager workspace <ArrowUpRight size={15} /></a></section>
 
                 <section className="owner-metrics" aria-label="Business summary">
@@ -109,7 +112,7 @@ export default function OwnerPage() {
                     <article className="owner-card owner-recent"><div className="owner-card-heading"><div><h2>Recent sales</h2><p>Latest completed transactions</p></div><a href="/admin">View reports <ArrowUpRight size={14} /></a></div><div className="owner-table-scroll"><table><thead><tr><th>Receipt</th><th>Time</th><th>Items</th><th>Payment</th><th className="align-right">Total</th></tr></thead><tbody>{filteredSales.slice(0, 5).map((sale) => <tr key={sale.id}><td><strong>{sale.receiptNo}</strong></td><td>{new Date(sale.createdAt).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false })}</td><td>{sale.items.reduce((sum, item) => sum + item.quantity, 0)}</td><td><span className="owner-payment-pill">{sale.payments.map((payment) => payment.method === 'mpesa' ? 'M-Pesa' : payment.method).join(', ')}</span></td><td className="align-right"><strong>{money(sale.total)}</strong></td></tr>)}</tbody></table>{filteredSales.length === 0 && <div className="owner-empty">No completed sales in this period.</div>}</div></article>
                     <article className="owner-card owner-team" id="team"><div className="owner-card-heading"><div><h2>Your team</h2><p>People with access to the shop</p></div><Users size={17} className="owner-team-icon" /></div><div className="owner-team-count"><strong>{load<{ active: boolean }[]>('pos-staff', [{ active: true }, { active: true }, { active: true }]).filter((member) => member.active).length}</strong><span>active team members</span></div><div className="owner-team-detail"><span className="owner-team-dot" />Managers and cashiers can be reviewed in the manager workspace.</div><a className="owner-card-link" href="/admin">Manage team <ArrowUpRight size={14} /></a></article>
                 </section>
-                <footer className="owner-footer"><span><Clock3 size={13} /> Data shown is stored on this device</span><span>Owner view · Karibu Mart</span></footer>
+                <footer className="owner-footer"><span><Clock3 size={13} /> Data shown is stored on this device</span><span>Owner view · {title}</span></footer>
             </main>
         </div>
     );

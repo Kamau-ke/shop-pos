@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Check, CircleHelp, CreditCard, X } from 'lucide-react';
+import { Check, CircleHelp } from 'lucide-react';
 import type { PaymentMethod } from '../types';
 import { money } from '../data/products';
 
@@ -28,14 +27,10 @@ export default function PaymentModal({
     onClose,
     onConfirm,
 }: PaymentModalProps) {
-    const [phone, setPhone] = useState('0712 345 678');
-    const [manualEntry, setManualEntry] = useState(false);
-    const [promptNotice, setPromptNotice] = useState('');
     const change = Math.max(0, (Number(tendered) || 0) - total);
     const methods: [PaymentMethod, string][] = [
         ['cash', 'Cash'],
         ['mpesa', 'M-Pesa'],
-        ['card', 'Card'],
         ['credit', 'Credit'],
     ];
     if (method === 'mpesa')
@@ -46,7 +41,7 @@ export default function PaymentModal({
                     if (event.target === event.currentTarget) onClose();
                 }}
             >
-                <section className="mpesa-modal">
+                <section className="mpesa-modal wireframe-mpesa-modal">
                     <div className="mpesa-head">
                         <h2>Payment: M-Pesa</h2>
                         <button className="held-outline" onClick={onClose}>
@@ -54,129 +49,8 @@ export default function PaymentModal({
                         </button>
                     </div>
                     <strong className="mpesa-amount">{money(total)}</strong>
-                    <div className="mpesa-columns">
-                        <section className="mpesa-card">
-                            <h3>A. Send prompt to customer</h3>
-                            <label>
-                                Customer phone number
-                                <input
-                                    className="admin-input"
-                                    value={phone}
-                                    onChange={(event) =>
-                                        setPhone(event.target.value)
-                                    }
-                                    inputMode="tel"
-                                />
-                            </label>
-                            <button
-                                className="primary mpesa-send"
-                                onClick={() =>
-                                    setPromptNotice(
-                                        `Prompt request prepared for ${phone}. Waiting for the customer to enter their PIN.`,
-                                    )
-                                }
-                            >
-                                Send prompt
-                            </button>
-                            <div
-                                className={`mpesa-status ${promptNotice ? 'notice' : ''}`}
-                            >
-                                {promptNotice ||
-                                    'Ready to send a payment prompt.'}
-                            </div>
-                            <div className="mpesa-left-actions">
-                                <button
-                                    className="held-outline"
-                                    onClick={() =>
-                                        setPromptNotice(
-                                            'No new payment message has arrived yet.',
-                                        )
-                                    }
-                                >
-                                    Check status
-                                </button>
-                                <button
-                                    className="held-outline"
-                                    onClick={() => {
-                                        setPromptNotice('');
-                                        setManualEntry(false);
-                                        onClose();
-                                    }}
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </section>
-                        <section className="mpesa-card">
-                            <h3>B. Customer pays till</h3>
-                            <p className="mpesa-instruction">
-                                Ask the customer to pay {money(total)} to Till
-                                [TILL NO]
-                            </p>
-                            <div className="mpesa-status">
-                                {reference.trim()
-                                    ? 'Reference entered — verify payment before completing.'
-                                    : 'Waiting for payment message…'}
-                            </div>
-                            {manualEntry ? (
-                                <div className="mpesa-manual">
-                                    <label>
-                                        M-Pesa transaction code
-                                        <input
-                                            className="admin-input"
-                                            value={reference}
-                                            onChange={(event) =>
-                                                onReference(
-                                                    event.target.value.toUpperCase(),
-                                                )
-                                            }
-                                            placeholder="e.g. QXY7K2L9PA"
-                                            autoFocus
-                                        />
-                                    </label>
-                                    <p>
-                                        Confirm the payment in your M-Pesa
-                                        account before completing the sale.
-                                    </p>
-                                    <div className="mpesa-received-actions">
-                                        <button
-                                            className="primary"
-                                            disabled={!reference.trim()}
-                                            onClick={onConfirm}
-                                        >
-                                            Confirm and complete
-                                        </button>
-                                        <button
-                                            className="held-outline"
-                                            onClick={() => onReference('')}
-                                        >
-                                            Not this one
-                                        </button>
-                                    </div>
-                                </div>
-                            ) : (
-                                <button
-                                    className="mpesa-manual-link"
-                                    onClick={() => setManualEntry(true)}
-                                >
-                                    Enter code manually
-                                </button>
-                            )}
-                        </section>
-                    </div>
-                    <div className="mpesa-footer">
-                        <span>Prompt states:</span>
-                        <i>Pending</i>
-                        <i className="paid">Paid</i>
-                        <i className="failed">Failed or cancelled</i>
-                        <i className="timeout">Timed out</i>
-                        <button
-                            className="mpesa-method-back"
-                            onClick={() => onMethod('cash')}
-                        >
-                            Other payment methods
-                        </button>
-                    </div>
+                    <p className="mpesa-instruction">Ask the customer to pay {money(total)} to Till [TILL NO]. Confirm once the payment arrives on the shop phone.</p>
+                    <button className="primary mpesa-confirm-button" onClick={onConfirm}>Confirm M-Pesa payment</button>
                 </section>
             </div>
         );
@@ -190,15 +64,10 @@ export default function PaymentModal({
             <section className="payment-modal">
                 <div className="modal-head">
                     <div>
-                        <span className="eyebrow">CHECKOUT</span>
-                        <h2>Take payment</h2>
+                        <h2>Payment</h2>
                     </div>
-                    <button
-                        className="close-button"
-                        onClick={onClose}
-                        aria-label="Close"
-                    >
-                        <X size={18} />
+                    <button className="held-outline" onClick={onClose}>
+                        Close
                     </button>
                 </div>
                 <div className="payment-due">
@@ -217,8 +86,6 @@ export default function PaymentModal({
                                     'KSh'
                                 ) : value === 'mpesa' ? (
                                     'M'
-                                ) : value === 'card' ? (
-                                    <CreditCard size={17} />
                                 ) : (
                                     'IOU'
                                 )}

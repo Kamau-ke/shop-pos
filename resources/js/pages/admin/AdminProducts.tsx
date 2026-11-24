@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import type { Product } from '../../types/types';
 import AdminTitle from '../../components/admin/AdminTitle';
+import { categories, categoryMap } from '../../data/products';
 
 export default function AdminProducts({
     products,
@@ -19,11 +20,19 @@ export default function AdminProducts({
     const [buyingPrice, setBuyingPrice] = useState('');
     const [supplier, setSupplier] = useState('');
     const [adding, setAdding] = useState(false);
+    const [supplierOptions] = useState<{ name: string }[]>(() => { try { return JSON.parse(localStorage.getItem('pos-suppliers') || '[]') as { name: string }[]; } catch { return []; } });
     const [newProduct, setNewProduct] = useState({
         name: '',
         price: '',
         stock: '0',
         barcode: '',
+        category: 'Snacks',
+        supplier: '',
+        buyingPrice: '',
+        reorderLevel: '5',
+        vatCategory: 'standard',
+        trackExpiry: false,
+        expiryDate: '',
     });
     const visible = products.filter((product) =>
         `${product.name} ${product.barcode ?? ''} ${product.sku ?? ''}`
@@ -63,18 +72,22 @@ export default function AdminProducts({
             {
                 id: Math.max(0, ...products.map((product) => product.id)) + 1,
                 shopId: 1,
-                categoryId: null,
+                categoryId: categoryMap[newProduct.category] ?? null,
                 name: newProduct.name.trim(),
                 barcode: newProduct.barcode,
-                buyingPrice: 0,
+                buyingPrice: Number(newProduct.buyingPrice) || 0,
                 sellingPrice: Number(newProduct.price),
                 stock: Number(newProduct.stock) || 0,
-                reorderLevel: 5,
+                reorderLevel: Number(newProduct.reorderLevel) || 0,
                 active: true,
+                supplier: newProduct.supplier || undefined,
+                vatCategory: newProduct.vatCategory as Product['vatCategory'],
+                trackExpiry: newProduct.trackExpiry,
+                expiryDate: newProduct.expiryDate || undefined,
             },
         ]);
         setAdding(false);
-        setNewProduct({ name: '', price: '', stock: '0', barcode: '' });
+        setNewProduct({ name: '', price: '', stock: '0', barcode: '', category: 'Snacks', supplier: '', buyingPrice: '', reorderLevel: '5', vatCategory: 'standard', trackExpiry: false, expiryDate: '' });
         notify('Product added');
     };
     const edit = (product: Product) => {
@@ -329,67 +342,22 @@ export default function AdminProducts({
                             <X size={18} />
                         </button>
                         <h2>Add product</h2>
-                        <label>
-                            Name
-                            <input
-                                className="admin-input"
-                                value={newProduct.name}
-                                onChange={(event) =>
-                                    setNewProduct({
-                                        ...newProduct,
-                                        name: event.target.value,
-                                    })
-                                }
-                                required
-                            />
-                        </label>
-                        <label>
-                            Barcode
-                            <input
-                                className="admin-input"
-                                value={newProduct.barcode}
-                                onChange={(event) =>
-                                    setNewProduct({
-                                        ...newProduct,
-                                        barcode: event.target.value,
-                                    })
-                                }
-                            />
-                        </label>
-                        <label>
-                            Price
-                            <input
-                                className="admin-input"
-                                type="number"
-                                min="1"
-                                value={newProduct.price}
-                                onChange={(event) =>
-                                    setNewProduct({
-                                        ...newProduct,
-                                        price: event.target.value,
-                                    })
-                                }
-                                required
-                            />
-                        </label>
-                        <label>
-                            Opening stock
-                            <input
-                                className="admin-input"
-                                type="number"
-                                min="0"
-                                value={newProduct.stock}
-                                onChange={(event) =>
-                                    setNewProduct({
-                                        ...newProduct,
-                                        stock: event.target.value,
-                                    })
-                                }
-                            />
-                        </label>
-                        <button className="admin-primary full">
-                            Save product
-                        </button>
+                        <div className="ops-add-product-grid">
+                            <label>Name<input className="admin-input" value={newProduct.name} onChange={event => setNewProduct({ ...newProduct, name: event.target.value })} required /></label>
+                            <label>Barcode (scan)<input className="admin-input" value={newProduct.barcode} onChange={event => setNewProduct({ ...newProduct, barcode: event.target.value })} /></label>
+                            <label>Category<select className="admin-input" value={newProduct.category} onChange={event => setNewProduct({ ...newProduct, category: event.target.value })}>{categories.filter(item => item !== 'All').map(item => <option key={item}>{item}</option>)}</select></label>
+                            <label>Supplier<select className="admin-input" value={newProduct.supplier} onChange={event => setNewProduct({ ...newProduct, supplier: event.target.value })}><option value="">Choose supplier</option>{supplierOptions.map(option => <option key={option.name}>{option.name}</option>)}</select></label>
+                            <div className="ops-form-section-title">Pricing and tax</div>
+                            <label>Buying price (KES)<input className="admin-input" type="number" min="0" value={newProduct.buyingPrice} onChange={event => setNewProduct({ ...newProduct, buyingPrice: event.target.value })} /></label>
+                            <label>Selling price (KES)<input className="admin-input" type="number" min="1" value={newProduct.price} onChange={event => setNewProduct({ ...newProduct, price: event.target.value })} required /></label>
+                            <p className="ops-margin-preview">Margin: KES {Math.max(0, Number(newProduct.price || 0) - Number(newProduct.buyingPrice || 0)).toLocaleString('en-KE')} ({Number(newProduct.price) > 0 ? Math.round(Math.max(0, Number(newProduct.price) - Number(newProduct.buyingPrice || 0)) / Number(newProduct.price) * 100) : 0}%)</p>
+                            <label>VAT category<select className="admin-input" value={newProduct.vatCategory} onChange={event => setNewProduct({ ...newProduct, vatCategory: event.target.value })}><option value="standard">Standard 16%</option><option value="zero-rated">Zero-rated</option><option value="exempt">Exempt</option></select></label>
+                            <label>Opening stock<input className="admin-input" type="number" min="0" value={newProduct.stock} onChange={event => setNewProduct({ ...newProduct, stock: event.target.value })} /></label>
+                            <label>Reorder level<input className="admin-input" type="number" min="0" value={newProduct.reorderLevel} onChange={event => setNewProduct({ ...newProduct, reorderLevel: event.target.value })} /></label>
+                            <label className="ops-check"><input type="checkbox" checked={newProduct.trackExpiry} onChange={event => setNewProduct({ ...newProduct, trackExpiry: event.target.checked })} />Track expiry dates</label>
+                            {newProduct.trackExpiry && <label>Expiry date<input className="admin-input" type="date" value={newProduct.expiryDate} onChange={event => setNewProduct({ ...newProduct, expiryDate: event.target.value })} /></label>}
+                        </div>
+                        <div className="ops-modal-actions"><button type="button" className="admin-outline" onClick={() => setAdding(false)}>Cancel</button><button className="admin-primary">Save product</button></div>
                     </form>
                 </div>
             )}

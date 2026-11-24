@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useForm } from '@inertiajs/react';
 import type { Role } from '../../types/types';
 import type { StaffMember } from './types';
 import AdminTitle from '../../components/admin/AdminTitle';
@@ -13,32 +14,21 @@ export default function AdminStaff({
     onSave: (staff: StaffMember[]) => void;
     notify: (message: string) => void;
 }) {
-    const [form, setForm] = useState({
+    const form = useForm({
         name: '',
-        contact: '',
+        email: '',
+        phone: '',
         role: 'cashier' as Role,
-        pin: '',
+        password: '',
     });
     const add = (event: FormEvent) => {
         event.preventDefault();
-        if (form.pin.length < 4) {
-            notify('Starting PIN must be at least 4 digits');
-            return;
-        }
-        const next = [
-            ...staff,
-            {
-                id: Date.now(),
-                name: form.name.trim(),
-                contact: form.contact.trim(),
-                role: form.role,
-                active: true,
-                pin: form.pin,
+        form.post('/admin/staff', {
+            onSuccess: () => {
+                form.reset();
+                notify('Staff account created');
             },
-        ];
-        onSave(next);
-        setForm({ name: '', contact: '', role: 'cashier', pin: '' });
-        notify('Staff member added');
+        });
     };
     return (
         <>
@@ -169,58 +159,52 @@ export default function AdminStaff({
                         Name
                         <input
                             className="admin-input"
-                            value={form.name}
-                            onChange={(event) =>
-                                setForm({ ...form, name: event.target.value })
-                            }
+                            value={form.data.name}
+                            onChange={(event) => form.setData('name', event.target.value)}
                             required
                         />
                     </label>
                     <label>
-                        Phone or email
+                        Email (optional)
                         <input
                             className="admin-input"
-                            value={form.contact}
-                            onChange={(event) =>
-                                setForm({
-                                    ...form,
-                                    contact: event.target.value,
-                                })
-                            }
-                            required
+                            type="email"
+                            value={form.data.email}
+                            onChange={(event) => form.setData('email', event.target.value)}
                         />
+                        {form.errors.email && <small className="form-error">{form.errors.email}</small>}
+                    </label>
+                    <label>
+                        Phone (optional, required when no email is given)
+                        <input className="admin-input" type="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} />
+                        {form.errors.phone && <small className="form-error">{form.errors.phone}</small>}
                     </label>
                     <label>
                         Role
                         <select
                             className="admin-input"
-                            value={form.role}
-                            onChange={(event) =>
-                                setForm({
-                                    ...form,
-                                    role: event.target.value as Role,
-                                })
-                            }
+                            value={form.data.role}
+                            onChange={(event) => form.setData('role', event.target.value as Role)}
                         >
                             <option value="cashier">Cashier</option>
+                            <option value="supervisor">Supervisor</option>
                             <option value="manager">Manager</option>
                         </select>
                     </label>
                     <label>
-                        Starting PIN
+                        Starting password or PIN
                         <input
                             className="admin-input"
                             type="password"
                             inputMode="numeric"
                             minLength={4}
-                            value={form.pin}
-                            onChange={(event) =>
-                                setForm({ ...form, pin: event.target.value })
-                            }
+                            value={form.data.password}
+                            onChange={(event) => form.setData('password', event.target.value)}
                             required
                         />
+                        {form.errors.password && <small className="form-error">{form.errors.password}</small>}
                     </label>
-                    <button className="admin-primary full">Add staff</button>
+                    <button className="admin-primary full" disabled={form.processing}>{form.processing ? 'Adding…' : 'Add staff'}</button>
                 </form>
             </div>
         </>

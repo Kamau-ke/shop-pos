@@ -4,6 +4,7 @@ export type AdminSection =
     | 'Dashboard'
     | 'Products'
     | 'Reports'
+    | 'Operations'
     | 'End of day'
     | 'Staff'
     | 'Settings';

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { Product, Sale } from '../types/types';
 import { products as seedProducts } from '../data/products';
@@ -10,15 +11,16 @@ import AdminReports from './admin/AdminReports';
 import AdminEndOfDay from './admin/AdminEndOfDay';
 import AdminStaff from './admin/AdminStaff';
 import AdminSettings from './admin/AdminSettings';
+import AdminOperations from './admin/AdminOperations';
 import type { AdminSection, SettingsData, StaffMember } from './admin/types';
 
-type Props = { onBack: () => void; onLogout: () => void };
-
-const sampleStaff: StaffMember[] = [
-    { id: 1, name: '[OWNER NAME]', contact: '', role: 'owner', active: true },
-    { id: 2, name: '[NAME]', contact: '', role: 'manager', active: true },
-    { id: 3, name: '[NAME]', contact: '', role: 'cashier', active: true },
-];
+type Props = {
+    onBack?: () => void;
+    onSalesHistory?: () => void;
+    onLogout?: () => void;
+    staff?: StaffMember[];
+    shopName?: string;
+};
 
 const load = <T,>(key: string, fallback: T): T => {
     try {
@@ -40,20 +42,21 @@ const save = (key: string, value: unknown) => {
 const todayKey = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-export default function AdminPage({ onBack, onLogout }: Props) {
+export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: initialStaff = [], shopName }: Props) {
+    const sharedShopName = usePage<{ shopName?: string }>().props.shopName;
+    const currentShopName = shopName || sharedShopName;
     const [section, setSection] = useState<AdminSection>('Dashboard');
-    const [sales] = useState<Sale[]>(() =>
+    const [sales, setSales] = useState<Sale[]>(() =>
         load('pos-sales-history', createSampleSales()),
     );
     const [inventory, setInventory] = useState<Product[]>(() =>
         load('pos-products', seedProducts),
     );
-    const [staff, setStaff] = useState<StaffMember[]>(() =>
-        load('pos-staff', sampleStaff),
-    );
+    const [staff, setStaff] = useState<StaffMember[]>(initialStaff);
+    useEffect(() => setStaff(initialStaff), [initialStaff]);
     const [shopSettings, setShopSettings] = useState<SettingsData>(() =>
         load('pos-settings', {
-            shopName: '[SHOP NAME]',
+            shopName: currentShopName || 'Your shop',
             address: '',
             phone: '',
             header: '',
@@ -64,6 +67,11 @@ export default function AdminPage({ onBack, onLogout }: Props) {
             currency: 'KES',
         }),
     );
+    useEffect(() => {
+        if (currentShopName) {
+            setShopSettings((settings) => ({ ...settings, shopName: currentShopName }));
+        }
+    }, [currentShopName]);
     const [toast, setToast] = useState('');
     const notify = (message: string) => {
         setToast(message);
@@ -89,6 +97,10 @@ export default function AdminPage({ onBack, onLogout }: Props) {
     const updateInventory = (next: Product[]) => {
         setInventory(next);
         save('pos-products', next);
+    };
+    const updateSales = (next: Sale[]) => {
+        setSales(next);
+        save('pos-sales-history', next);
     };
     const updateStaff = (next: StaffMember[]) => {
         setStaff(next);
@@ -130,6 +142,21 @@ export default function AdminPage({ onBack, onLogout }: Props) {
                 />
             );
             break;
+        case 'Operations':
+            page = (
+                <AdminOperations
+                    products={inventory}
+                    onProducts={updateInventory}
+                    onGoProducts={() => setSection('Products')}
+                    onGoStaff={() => setSection('Staff')}
+                    sales={sales}
+                    onSales={updateSales}
+                    settings={shopSettings}
+                    onSettings={updateSettings}
+                    notify={notify}
+                />
+            );
+            break;
         case 'End of day':
             page = (
                 <AdminEndOfDay
@@ -163,8 +190,9 @@ export default function AdminPage({ onBack, onLogout }: Props) {
             shopName={shopSettings.shopName}
             toast={toast}
             onNavigate={setSection}
-            onBack={onBack}
-            onLogout={onLogout}
+            onBack={onBack ?? (() => { window.location.href = '/'; })}
+            onSalesHistory={onSalesHistory ?? (() => {})}
+            onLogout={onLogout ?? (() => router.post('/logout'))}
         >
             {page}
         </AdminLayout>

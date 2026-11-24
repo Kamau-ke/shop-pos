@@ -1,7 +1,34 @@
-import { Clock3, LogOut, ReceiptText, Settings2 } from 'lucide-react';
+import { LogOut, Settings2 } from 'lucide-react';
+import { usePage } from '@inertiajs/react';
 
-interface TopBarProps { heldCount: number; onHeldSales: () => void; onSalesHistory: () => void; onAdmin: () => void; onLogout: () => void }
+interface TopBarProps {
+  heldCount: number;
+  shiftOpen: boolean;
+  onHeldSales: () => void;
+  onAdmin: () => void;
+  onLogout: () => void;
+}
 
-export default function TopBar({ heldCount, onHeldSales, onSalesHistory, onAdmin, onLogout }: TopBarProps) {
-  return <header className="topbar"><div className="top-brand"><div className="brandmark small">K</div><strong>Karibu Mart</strong></div><div className="shift-status"><span className="status-dot"/> Shift open <span className="status-divider">·</span> <span>{new Date().toLocaleDateString('en-KE', { weekday: 'long', day: 'numeric', month: 'long' })}</span></div><div className="top-actions"><button className="held-btn admin-nav-btn" onClick={onAdmin}><Settings2 size={15}/> Admin</button><button className="held-btn history-nav-btn" onClick={onSalesHistory}><ReceiptText size={15}/> Sales history</button><button className="held-btn" onClick={onHeldSales}><Clock3 size={15}/> Held sales <b>{heldCount}</b></button><div className="user-chip"><div className="avatar">AK</div><div><strong>Alex Kimani</strong><small>Cashier</small></div><button className="icon-button" aria-label="Log out" onClick={onLogout}><LogOut size={16}/></button></div></div></header>;
+interface PageProps {
+  shopName?: string;
+  auth?: { user?: { name?: string } | null };
+}
+
+export default function TopBar({ heldCount, shiftOpen, onHeldSales, onAdmin, onLogout }: TopBarProps) {
+  const { shopName, auth } = usePage<PageProps>().props;
+  const title = shopName || 'Your shop';
+  const cashier = auth?.user?.name || 'Alex Kimani';
+
+  return (
+    <header className="topbar">
+      <div className="top-brand"><strong>{title}</strong></div>
+      <div className="shift-status">Cashier: {cashier} <span>·</span> Shift {shiftOpen ? 'open' : 'closed'}</div>
+      <div className="top-actions">
+        <button className="held-btn admin-nav-btn" onClick={onAdmin}><Settings2 size={15} /> Admin</button>
+        <span className="admin-only-note">admin only</span>
+        <button className="held-btn" onClick={onHeldSales}>Held sales ({heldCount})</button>
+        <button className="held-btn logout-nav-btn" onClick={onLogout}><LogOut size={15} /> Log out</button>
+      </div>
+    </header>
+  );
 }
