@@ -12,6 +12,8 @@ export interface StaffMember {
     id: number;
     name: string;
     contact: string;
+    email?: string | null;
+    phone?: string | null;
     role: Role;
     active: boolean;
     pin?: string;

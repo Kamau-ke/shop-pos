@@ -2,9 +2,11 @@
 
 namespace App\Models;
 
+use App\Enums\VatCategory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Model\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Model\Relation\HasMany; 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 
 class Product extends Model
@@ -14,6 +16,7 @@ class Product extends Model
         protected $fillable = [
         'shop_id',
         'category_id',
+        'supplier_id',
         'name',
         'sku',
         'barcode',
@@ -22,6 +25,9 @@ class Product extends Model
         'stock',
         'reorder_level',
         'active',
+        'vat_category',
+        'track_expiry',
+        'created_by',
     ];
 
     protected function casts(): array
@@ -32,6 +38,8 @@ class Product extends Model
             'stock' => 'integer',
             'reorder_level' => 'integer',
             'active' => 'boolean',
+            'track_expiry' => 'boolean',
+            'vat_category' => VatCategory::class,
         ];
     }
 
@@ -43,6 +51,14 @@ class Product extends Model
     public function category()
     {
         return $this->belongsTo(category::class);
+    }
+
+    public function supplier(): BelongsTo { return $this->belongsTo(Supplier::class); }
+    public function batches(): HasMany { return $this->hasMany(Batch::class); }
+    public function scopeActive(Builder $query): Builder { return $query->where('active', true); }
+    public function scopeWithStock(Builder $query): Builder
+    {
+        return $query->withSum(['batches as stock' => fn (Builder $b) => $b->sellable()], 'quantity_remaining');
     }
 
     public function stockMovements()

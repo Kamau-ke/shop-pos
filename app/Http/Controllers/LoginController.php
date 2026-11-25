@@ -14,7 +14,7 @@ class LoginController extends Controller
 
     public function showLoginForm()
     {
-        return inertia('LoginPage');
+        return inertia('auth/LoginPage');
     }
 
     public function login(Request $request)
@@ -32,7 +32,9 @@ class LoginController extends Controller
             ->where('active', true)
             ->first();
 
-        if (!$user || !Hash::check($credentials['password'], $user->password)) {
+        $passwordMatches = $user && Hash::check($credentials['password'], $user->password);
+        $pinMatches = $user && $user->pin && Hash::check($credentials['password'], $user->pin);
+        if (!$user || (! $passwordMatches && ! $pinMatches)) {
             throw ValidationException::withMessages([
                 'identifier' => 'The phone or email and password do not match.',
             ]);

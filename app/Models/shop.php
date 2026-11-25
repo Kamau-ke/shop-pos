@@ -18,6 +18,10 @@ class shop extends Model
         'paper_width',
         'block_out_of_stock',
         'allow_discount',
+        'vat_registered',
+        'vat_rate',
+        'prices_include_vat',
+        'max_discount',
     ];
 
     protected function casts(): array
@@ -25,6 +29,10 @@ class shop extends Model
         return [
             'block_out_of_stock' => 'boolean',
             'allow_discount' => 'boolean',
+            'vat_registered' => 'boolean',
+            'vat_rate' => 'decimal:2',
+            'prices_include_vat' => 'boolean',
+            'max_discount' => 'decimal:2',
         ];
     }
 

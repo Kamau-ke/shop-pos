@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\SaleStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -18,6 +19,10 @@ class Sale extends Model
         'amount_tendered',
         'change',
         'status',
+        'shift_id',
+        'discount_approval_id',
+        'vat_total',
+        'idempotency_key',
     ];
 
     protected function casts(): array
@@ -28,6 +33,8 @@ class Sale extends Model
             'total' => 'decimal:2',
             'amount_tendered' => 'decimal:2',
             'change' => 'decimal:2',
+            'vat_total' => 'decimal:2',
+            'status' => SaleStatus::class,
         ];
     }
 
@@ -50,4 +57,8 @@ class Sale extends Model
     {
         return $this->hasMany(Payment::class);
     }
+
+    public function shift(): BelongsTo { return $this->belongsTo(Shift::class); }
+    public function discountApproval(): BelongsTo { return $this->belongsTo(DiscountApproval::class); }
+    public function refunds(): HasMany { return $this->hasMany(Refund::class); }
 }

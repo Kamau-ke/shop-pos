@@ -1,17 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { router, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import type { Product, Sale } from '../../types/types';
 import type { SettingsData } from './types';
 import AdminTitle from '../../components/admin/AdminTitle';
 import { money } from '../../data/products';
+import { canAccess, canAccessAny } from '../../lib/permissions';
 
-type Tab = 'M-Pesa payments' | 'Discount approvals' | 'Sale detail' | 'Suppliers' | 'Activity log' | 'Analytics' | 'Roles' | 'Setup wizard' | 'Cashier shift';
+export type OperationsTab = 'M-Pesa payments' | 'Discount approvals' | 'Sale detail' | 'Suppliers' | 'Activity log' | 'Analytics' | 'Roles' | 'Setup wizard' | 'Cashier shift';
+type Tab = OperationsTab;
+const tabRoutes: Record<Tab, string> = {
+  'M-Pesa payments': 'mpesa-payments',
+  'Discount approvals': 'discount-approvals',
+  'Sale detail': 'sale-detail',
+  Suppliers: 'suppliers',
+  'Activity log': 'activity-log',
+  Analytics: 'analytics',
+  Roles: 'roles',
+  'Setup wizard': 'setup-wizard',
+  'Cashier shift': 'cashier-shift',
+};
 type InboxPayment = { id: number; code: string; time: string; name: string; amount: number; status: 'Unclaimed' | 'Matched' | 'Ignored'; sale?: string };
 type DiscountRequest = { id: number; cashier: string; sale: string; total: number; amount: number; reason: string; status: 'Pending' | 'Approved' | 'Rejected' };
-type Supplier = { id: number; name: string; phone: string; email: string; pin: string; products: number };
+type Supplier = { id: number; name: string; phone: string | null; email: string | null; products: number; addedBy: string };
 type Activity = { id: number; time: string; user: string; role: string; action: string; details: string };
 type RoleProfile = { name: string; users: number; permissions: string[]; builtIn?: boolean };
-type Shift = { opened: boolean; openingCash: number; openedAt?: string; closedAt?: string; countedCash?: number };
+type ShiftRecord = { id: number; cashier: string; role: string; openedAt: string | null; openingCash: number; closedAt: string | null; countedCash: number | null; expectedCash: number; open: boolean };
 
 const load = <T,>(key: string, fallback: T): T => {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; }
@@ -26,10 +40,6 @@ const seedInbox: InboxPayment[] = [
 ];
 const seedDiscounts: DiscountRequest[] = [
   { id: 64, cashier: 'Alex Kimani', sale: '#0064', total: 540, amount: 50, reason: 'Regular customer', status: 'Pending' },
-];
-const seedSuppliers: Supplier[] = [
-  { id: 1, name: 'Nairobi Wholesale', phone: '0712 000 001', email: 'orders@nairobi.example', pin: '', products: 14 },
-  { id: 2, name: 'City Bakers', phone: '0712 000 002', email: '', pin: '', products: 9 },
 ];
 const seedActivity: Activity[] = [
   { id: 1, time: '12:14', user: 'Sam Manager', role: 'Manager', action: 'Refund', details: 'Sale #0063, KES 150, reason: returned' },
@@ -46,24 +56,42 @@ const seedRoles: RoleProfile[] = [
   { name: 'Cashier', users: 4, permissions: ['Sale screen', 'Sell', 'Hold sales', 'Request discount', 'Sales history', 'View own sales'], builtIn: true },
 ];
 
-export default function AdminOperations({ products, onProducts, onGoProducts, onGoStaff, sales, onSales, settings, onSettings, notify }: {
-  products: Product[]; onProducts: (products: Product[]) => void; onGoProducts: () => void; onGoStaff: () => void; sales: Sale[]; onSales: (sales: Sale[]) => void; settings: SettingsData; onSettings: (settings: SettingsData) => void; notify: (message: string) => void;
-}) {
-  const [tab, setTab] = useState<Tab>('M-Pesa payments');
-  const tabs: Tab[] = ['M-Pesa payments', 'Discount approvals', 'Sale detail', 'Suppliers', 'Activity log', 'Analytics', 'Roles', 'Setup wizard', 'Cashier shift'];
+export type AdminOperationsProps = {
+  products: Product[]; onProducts: (products: Product[]) => void; onGoProducts: () => void; onGoStaff: () => void; sales: Sale[]; onSales: (sales: Sale[]) => void; settings: SettingsData; onSettings: (settings: SettingsData) => void; notify: (message: string) => void; shifts: ShiftRecord[];
+};
+
+export default function AdminOperations({ products, onProducts, onGoProducts, onGoStaff, sales, onSales, settings, onSettings, notify, shifts, initialTab = 'M-Pesa payments' }: AdminOperationsProps & { initialTab?: OperationsTab }) {
+  const { auth } = usePage<{ auth?: { isAdmin?: boolean; permissions?: string[] } }>().props;
+  const tabPermissions: Record<Tab, string[]> = {
+    'M-Pesa payments': ['sales.view_all'],
+    'Discount approvals': ['discount.approve'],
+    'Sale detail': ['sales.void', 'sales.refund'],
+    Suppliers: ['suppliers.manage'],
+    'Activity log': ['activity.view'],
+    Analytics: ['reports.view'],
+    Roles: ['roles.manage'],
+    'Setup wizard': ['settings.manage'],
+    'Cashier shift': ['sales.view_all'],
+  };
+  const tabs = (Object.keys(tabPermissions) as Tab[]).filter((item) => {
+    if (item === 'Discount approvals') return canAccess(auth, 'discount.approve') && canAccess(auth, 'discount.request');
+    if (item === 'Sale detail') return canAccess(auth, 'sales.void') && canAccess(auth, 'sales.refund');
+    return canAccessAny(auth, tabPermissions[item]);
+  });
+  const activeTab = tabs.includes(initialTab) ? initialTab : tabs[0];
   return <>
     <nav className="admin-ops-tabs" aria-label="Operations">
-      {tabs.map(item => <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}</button>)}
+      {tabs.map(item => <button key={item} className={activeTab === item ? 'active' : ''} onClick={() => router.get(`/admin/operations/${tabRoutes[item]}`, {}, { preserveScroll: true })}>{item}</button>)}
     </nav>
-    {tab === 'M-Pesa payments' && <MpesaInbox sales={sales} />}
-    {tab === 'Discount approvals' && <DiscountApprovals />}
-    {tab === 'Sale detail' && <SaleDetail sales={sales} products={products} onProducts={onProducts} onSales={onSales} notify={notify} />}
-    {tab === 'Suppliers' && <Suppliers />}
-    {tab === 'Activity log' && <ActivityLog />}
-    {tab === 'Analytics' && <Analytics sales={sales} products={products} />}
-    {tab === 'Roles' && <Roles />}
-    {tab === 'Setup wizard' && <SetupWizard notify={notify} onProducts={onGoProducts} onStaff={onGoStaff} onTab={setTab} settings={settings} onSettings={onSettings} />}
-    {tab === 'Cashier shift' && <CashierShift sales={sales} notify={notify} />}
+    {activeTab === 'M-Pesa payments' && <MpesaInbox sales={sales} />}
+    {activeTab === 'Discount approvals' && <DiscountApprovals />}
+    {activeTab === 'Sale detail' && <SaleDetail sales={sales} products={products} onProducts={onProducts} onSales={onSales} notify={notify} />}
+    {activeTab === 'Suppliers' && <Suppliers />}
+    {activeTab === 'Activity log' && <ActivityLog />}
+    {activeTab === 'Analytics' && <Analytics sales={sales} products={products} />}
+    {activeTab === 'Roles' && <Roles />}
+    {activeTab === 'Setup wizard' && <SetupWizard notify={notify} onProducts={onGoProducts} onStaff={onGoStaff} onTab={(item) => router.get(`/admin/operations/${tabRoutes[item]}`, {}, { preserveScroll: true })} settings={settings} onSettings={onSettings} />}
+    {activeTab === 'Cashier shift' && <CashierShift shifts={shifts} />}
   </>;
 }
 
@@ -149,15 +177,25 @@ function SaleDetail({ sales, products, onProducts, onSales, notify }: { sales: S
 }
 
 function Suppliers() {
-  const [rows, setRows] = useState<Supplier[]>(() => load('pos-suppliers', seedSuppliers));
-  const [form, setForm] = useState({ name: '', phone: '', email: '', pin: '' });
-  const [editing, setEditing] = useState<number | null>(null);
-  const saveRows = (next: Supplier[]) => { setRows(next); store('pos-suppliers', next); };
-  const submit = (event: FormEvent) => { event.preventDefault(); if (!form.name.trim()) return; if (editing) saveRows(rows.map(row => row.id === editing ? { ...row, ...form } : row)); else saveRows([...rows, { ...form, id: Date.now(), products: 0 }]); setForm({ name: '', phone: '', email: '', pin: '' }); setEditing(null); };
+  const { suppliers: initialSuppliers, errors } = usePage<{ suppliers?: Supplier[]; errors?: Record<string, string> }>().props;
+  const [rows, setRows] = useState<Supplier[]>(initialSuppliers ?? []);
+  const [form, setForm] = useState({ name: '', phone: '', email: '', kra_pin: '' });
+  useEffect(() => {
+    const current = initialSuppliers ?? [];
+    setRows(current);
+    store('pos-suppliers', current);
+  }, [initialSuppliers]);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    router.post('/suppliers', form, {
+      preserveScroll: true,
+      onSuccess: () => setForm({ name: '', phone: '', email: '', kra_pin: '' }),
+    });
+  };
   return <>
     <AdminTitle title="Suppliers" />
-    <div className="admin-products-layout ops-supplier-grid"><section className="admin-card admin-table-card ops-table-wrap"><table className="admin-table"><thead><tr><th>Supplier</th><th>Phone</th><th>Products</th><th>Added by</th><th>Action</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.phone}</td><td>{row.products}</td><td>Manager</td><td><button className="admin-link" onClick={() => { setEditing(row.id); setForm({ name: row.name, phone: row.phone, email: row.email, pin: row.pin }); }}>Edit</button><button className="admin-link ops-delete-link" onClick={() => saveRows(rows.filter(item => item.id !== row.id))}>Delete</button></td></tr>)}</tbody></table>{rows.length === 0 && <p className="admin-muted">No suppliers added.</p>}</section>
-      <form className="admin-card admin-form" onSubmit={submit}><h2>{editing ? 'Edit supplier' : 'Add supplier'}</h2><label>Name<input className="admin-input" value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} required /></label><label>Phone<input className="admin-input" value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} /></label><label>Email (optional)<input className="admin-input" type="email" value={form.email} onChange={event => setForm({ ...form, email: event.target.value })} /></label><label>KRA PIN (optional)<input className="admin-input" value={form.pin} onChange={event => setForm({ ...form, pin: event.target.value })} /></label><button className="admin-primary full">Save supplier</button>{editing && <button type="button" className="admin-outline full" onClick={() => { setEditing(null); setForm({ name: '', phone: '', email: '', pin: '' }); }}>Cancel edit</button>}</form>
+    <div className="admin-products-layout ops-supplier-grid"><section className="admin-card admin-table-card ops-table-wrap"><table className="admin-table"><thead><tr><th>Supplier</th><th>Phone</th><th>Email</th><th>Products</th><th>Added by</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.phone || '—'}</td><td>{row.email || '—'}</td><td>{row.products}</td><td>{row.addedBy}</td></tr>)}</tbody></table>{rows.length === 0 && <p className="admin-muted">No suppliers added.</p>}</section>
+      <form className="admin-card admin-form" onSubmit={submit}><h2>Add supplier</h2><label>Name<input className="admin-input" value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} required maxLength={255} /></label><label>Phone<input className="admin-input" value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} maxLength={32} /></label><label>Email (optional)<input className="admin-input" type="email" value={form.email} onChange={event => setForm({ ...form, email: event.target.value })} maxLength={255} /></label><label>KRA PIN (optional)<input className="admin-input" value={form.kra_pin} onChange={event => setForm({ ...form, kra_pin: event.target.value })} maxLength={32} /></label>{errors && Object.values(errors).length > 0 && <p className="admin-muted" role="alert">{Object.values(errors)[0]}</p>}<button className="admin-primary full">Save supplier</button></form>
     </div>
   </>;
 }
@@ -233,21 +271,16 @@ function SetupWizard({ notify, onProducts, onStaff, onTab, settings, onSettings 
   </>;
 }
 
-function CashierShift({ sales, notify }: { sales: Sale[]; notify: (message: string) => void }) {
-  const [shift, setShift] = useState<Shift>(() => load('pos-shift', { opened: false, openingCash: 0 }));
-  const [opening, setOpening] = useState(String(shift.openingCash));
-  const [counted, setCounted] = useState('');
-  const shiftSales = sales.filter(sale => sale.status === 'completed' && (!shift.openedAt || sale.createdAt >= shift.openedAt));
-  const cashSales = shiftSales.flatMap(sale => sale.payments).filter(payment => payment.method === 'cash').reduce((sum, payment) => sum + payment.amount, 0);
-  const mpesaSales = shiftSales.flatMap(sale => sale.payments).filter(payment => payment.method === 'mpesa').reduce((sum, payment) => sum + payment.amount, 0);
-  const expected = shift.openingCash + cashSales;
-  const start = (event: FormEvent) => { event.preventDefault(); const next: Shift = { opened: true, openingCash: Number(opening) || 0, openedAt: new Date().toISOString() }; setShift(next); store('pos-shift', next); notify('Shift opened'); };
-  const close = () => { const next: Shift = { ...shift, opened: false, closedAt: new Date().toISOString(), countedCash: Number(counted) || 0 }; setShift(next); store('pos-shift', next); storeActivity('Shift closed', `Counted ${money(Number(counted) || 0)} · difference ${money((Number(counted) || 0) - expected)}`); notify('Shift closed'); };
+function CashierShift({ shifts }: { shifts: ShiftRecord[] }) {
+  const formatTime = (value: string | null) => value ? new Date(value).toLocaleString('en-KE') : '—';
   return <>
-    <AdminTitle title={shift.opened ? 'Close cashier shift' : 'Open shift'} right={<span className={`ops-status ${shift.opened ? 'matched' : 'ignored'}`}>{shift.opened ? 'Shift open' : 'Shift closed'}</span>} />
-    {!shift.opened ? <form className="admin-card ops-shift-card" onSubmit={start}><h2>Open shift</h2><p className="admin-muted">Sales cannot be made until a shift is open.</p><label>Cashier: Alex Kimani</label><label>Opening cash in drawer (KES)<input className="admin-input" type="number" min="0" value={opening} onChange={event => setOpening(event.target.value)} /></label><button className="admin-primary">Start shift</button></form> : <>
-      <section className="admin-card ops-shift-card"><h2>Close shift</h2><dl className="ops-shift-totals"><dt>Opening cash</dt><dd>{money(shift.openingCash)}</dd><dt>Cash sales</dt><dd>{money(cashSales)}</dd><dt>M-Pesa sales (not in drawer)</dt><dd>{money(mpesaSales)}</dd><dt>Expected cash</dt><dd>{money(expected)}</dd></dl><label>Counted cash (KES)<input className="admin-input" type="number" min="0" value={counted} onChange={event => setCounted(event.target.value)} /></label>{counted && <p className="ops-difference">Difference: {money(Number(counted) - expected)}</p>}<button className="admin-primary" onClick={close}>Close shift</button></section>
-    </>}
+    <AdminTitle title="Cashier shifts" />
+    <section className="admin-card admin-table-card ops-table-wrap">
+      <table className="admin-table"><thead><tr><th>Cashier</th><th>Status</th><th>Opened</th><th>Opening cash</th><th>Closed</th><th>Closing cash</th><th>Expected cash</th></tr></thead>
+        <tbody>{shifts.map(shift => <tr key={shift.id}><td>{shift.cashier}<small className="admin-muted">{shift.role}</small></td><td><span className={`ops-status ${shift.open ? 'matched' : 'ignored'}`}>{shift.open ? 'Open' : 'Closed'}</span></td><td>{formatTime(shift.openedAt)}</td><td>{money(shift.openingCash)}</td><td>{formatTime(shift.closedAt)}</td><td>{shift.countedCash === null ? '—' : money(shift.countedCash)}</td><td>{money(shift.expectedCash)}</td></tr>)}</tbody>
+      </table>
+      {shifts.length === 0 && <p className="admin-muted">No shifts have been recorded.</p>}
+    </section>
   </>;
 }
 

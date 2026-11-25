@@ -21,12 +21,30 @@ export default function AdminStaff({
         role: 'cashier' as Role,
         password: '',
     });
+    const [editingId, setEditingId] = useState<number | null>(null);
+    const editForm = useForm({
+        name: '',
+        email: '',
+        phone: '',
+        role: 'cashier' as Role,
+    });
     const add = (event: FormEvent) => {
         event.preventDefault();
         form.post('/admin/staff', {
             onSuccess: () => {
                 form.reset();
                 notify('Staff account created');
+            },
+        });
+    };
+    const saveEdit = (event: FormEvent) => {
+        event.preventDefault();
+        if (editingId === null) return;
+        editForm.put(`/admin/staff/${editingId}`, {
+            onSuccess: () => {
+                setEditingId(null);
+                editForm.reset();
+                notify('Staff details updated');
             },
         });
     };
@@ -39,6 +57,8 @@ export default function AdminStaff({
                         <thead>
                             <tr>
                                 <th>Name</th>
+                                <th>Phone</th>
+                                <th>Email</th>
                                 <th>Role</th>
                                 <th>Status</th>
                                 <th>Actions</th>
@@ -48,6 +68,8 @@ export default function AdminStaff({
                             {staff.map((member) => (
                                 <tr key={member.id}>
                                     <td>{member.name}</td>
+                                    <td>{member.phone || '—'}</td>
+                                    <td>{member.email || '—'}</td>
                                     <td>
                                         {member.role[0].toUpperCase() +
                                             member.role.slice(1)}
@@ -63,26 +85,13 @@ export default function AdminStaff({
                                                 <button
                                                     className="admin-link"
                                                     onClick={() => {
-                                                        const name =
-                                                            window.prompt(
-                                                                'Staff name',
-                                                                member.name,
-                                                            );
-                                                        if (name !== null)
-                                                            onSave(
-                                                                staff.map(
-                                                                    (item) =>
-                                                                        item.id ===
-                                                                        member.id
-                                                                            ? {
-                                                                                  ...item,
-                                                                                  name:
-                                                                                      name.trim() ||
-                                                                                      item.name,
-                                                                              }
-                                                                            : item,
-                                                                ),
-                                                            );
+                                                        editForm.setData({
+                                                            name: member.name,
+                                                            email: member.email ?? '',
+                                                            phone: member.phone ?? '',
+                                                            role: member.role,
+                                                        });
+                                                        setEditingId(member.id);
                                                     }}
                                                 >
                                                     Edit
@@ -163,12 +172,14 @@ export default function AdminStaff({
                             onChange={(event) => form.setData('name', event.target.value)}
                             required
                         />
+                        {form.errors.name && <small className="form-error">{form.errors.name}</small>}
                     </label>
                     <label>
                         Email (optional)
                         <input
                             className="admin-input"
                             type="email"
+                            required={!form.data.phone}
                             value={form.data.email}
                             onChange={(event) => form.setData('email', event.target.value)}
                         />
@@ -176,7 +187,7 @@ export default function AdminStaff({
                     </label>
                     <label>
                         Phone (optional, required when no email is given)
-                        <input className="admin-input" type="tel" value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} />
+                        <input className="admin-input" type="tel" required={!form.data.email} value={form.data.phone} onChange={(event) => form.setData('phone', event.target.value)} />
                         {form.errors.phone && <small className="form-error">{form.errors.phone}</small>}
                     </label>
                     <label>
@@ -207,6 +218,43 @@ export default function AdminStaff({
                     <button className="admin-primary full" disabled={form.processing}>{form.processing ? 'Adding…' : 'Add staff'}</button>
                 </form>
             </div>
+            {editingId !== null && (
+                <div className="admin-overlay">
+                    <form className="admin-card admin-modal" onSubmit={saveEdit}>
+                        <button type="button" className="admin-modal-close" onClick={() => setEditingId(null)}>×</button>
+                        <h2>Edit staff details</h2>
+                        <label>
+                            Name
+                            <input className="admin-input" value={editForm.data.name} onChange={(event) => editForm.setData('name', event.target.value)} required />
+                            {editForm.errors.name && <small className="form-error">{editForm.errors.name}</small>}
+                        </label>
+                        <label>
+                            Email
+                            <input className="admin-input" type="email" value={editForm.data.email} required={!editForm.data.phone} onChange={(event) => editForm.setData('email', event.target.value)} />
+                            {editForm.errors.email && <small className="form-error">{editForm.errors.email}</small>}
+                        </label>
+                        <label>
+                            Phone
+                            <input className="admin-input" type="tel" value={editForm.data.phone} required={!editForm.data.email} onChange={(event) => editForm.setData('phone', event.target.value)} />
+                            {editForm.errors.phone && <small className="form-error">{editForm.errors.phone}</small>}
+                        </label>
+                        <label>
+                            Role
+                            <select className="admin-input" value={editForm.data.role} onChange={(event) => editForm.setData('role', event.target.value as Role)}>
+                                <option value="cashier">Cashier</option>
+                                <option value="supervisor">Supervisor</option>
+                                <option value="manager">Manager</option>
+                            </select>
+                            {editForm.errors.role && <small className="form-error">{editForm.errors.role}</small>}
+                        </label>
+                        <p className="admin-muted">PIN changes are handled separately with Reset PIN.</p>
+                        <div className="ops-modal-actions">
+                            <button type="button" className="admin-outline" onClick={() => setEditingId(null)}>Cancel</button>
+                            <button className="admin-primary" disabled={editForm.processing}>{editForm.processing ? 'Saving…' : 'Save changes'}</button>
+                        </div>
+                    </form>
+                </div>
+            )}
         </>
     );
 }

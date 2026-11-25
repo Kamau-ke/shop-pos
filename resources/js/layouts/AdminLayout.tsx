@@ -15,7 +15,9 @@ import {
     X,
 } from 'lucide-react';
 import { useState } from 'react';
+import { usePage } from '@inertiajs/react';
 import type { AdminSection } from '../pages/admin/types';
+import { canAccess, canAccessAny } from '../lib/permissions';
 
 interface Props {
     children: ReactNode;
@@ -26,6 +28,7 @@ interface Props {
     onBack: () => void;
     onSalesHistory: () => void;
     onLogout: () => void;
+    initialDarkTheme?: boolean;
 }
 
 const navigation: {
@@ -40,6 +43,15 @@ const navigation: {
     { label: 'Settings', icon: SettingsIcon },
 ];
 
+const sectionPermissions: Record<Exclude<AdminSection, 'End of day'>, string[]> = {
+    Dashboard: ['dashboard.view'],
+    Products: ['products.view'],
+    Reports: ['reports.view'],
+    Operations: ['discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'reports.view', 'roles.manage', 'settings.manage', 'stock.view', 'sale.sell'],
+    Staff: ['staff.manage'],
+    Settings: ['settings.manage'],
+};
+
 export default function AdminLayout({
     children,
     section,
@@ -49,18 +61,24 @@ export default function AdminLayout({
     onBack,
     onSalesHistory,
     onLogout,
+    initialDarkTheme = false,
 }: Props) {
+    const { auth } = usePage<{ auth?: { permissions?: string[]; isAdmin?: boolean } }>().props;
+    const visibleNavigation = navigation.filter(({ label }) => canAccessAny(auth, sectionPermissions[label]));
+    const canSeeHistory = canAccessAny(auth, ['sales.view_own', 'sales.view_all']);
+    const canSeeNotifications = canAccessAny(auth, ['activity.view', 'discount.approve', 'sales.view_all']);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
     const [notificationItems, setNotificationItems] = useState<{ title: string; detail: string }[]>([]);
     const [notificationCount, setNotificationCount] = useState(() => {
         try {
             const payments = JSON.parse(localStorage.getItem('pos-mpesa-inbox') || '[]') as { status?: string }[];
             const discounts = JSON.parse(localStorage.getItem('pos-discount-requests') || '[]') as { status?: string }[];
-            return payments.filter((item) => item.status === 'Unclaimed').length + discounts.filter((item) => item.status === 'Pending').length;
+            return (canAccess(auth, 'sales.view_all') ? payments.filter((item) => item.status === 'Unclaimed').length : 0)
+                + (canAccess(auth, 'discount.approve') ? discounts.filter((item) => item.status === 'Pending').length : 0);
         } catch { return 0; }
     });
     const [dark, setDark] = useState(() => {
-        try { return localStorage.getItem('pos-admin-theme') === 'dark'; } catch { return false; }
+        try { return localStorage.getItem('pos-admin-theme') === 'dark' || initialDarkTheme; } catch { return initialDarkTheme; }
     });
     const toggleTheme = () => setDark((current) => {
         const next = !current;
@@ -75,12 +93,12 @@ export default function AdminLayout({
             const unclaimed = payments.filter((item) => item.status === 'Unclaimed');
             const pending = discounts.filter((item) => item.status === 'Pending');
             const items = [
-                ...pending.slice(0, 3).map((item) => ({ title: 'Discount awaiting approval', detail: `${item.sale || 'Sale'} · KES ${Number(item.amount || 0).toLocaleString()}` })),
-                ...unclaimed.slice(0, 3).map((item) => ({ title: 'Unclaimed M-Pesa payment', detail: `KES ${Number(item.amount || 0).toLocaleString()}` })),
-                ...activity.slice(0, 4).map((item) => ({ title: item.action || 'Activity', detail: [item.time, item.details].filter(Boolean).join(' · ') })),
+                ...(canAccess(auth, 'discount.approve') ? pending.slice(0, 3).map((item) => ({ title: 'Discount awaiting approval', detail: `${item.sale || 'Sale'} · KES ${Number(item.amount || 0).toLocaleString()}` })) : []),
+                ...(canAccess(auth, 'sales.view_all') ? unclaimed.slice(0, 3).map((item) => ({ title: 'Unclaimed M-Pesa payment', detail: `KES ${Number(item.amount || 0).toLocaleString()}` })) : []),
+                ...(canAccess(auth, 'activity.view') ? activity.slice(0, 4).map((item) => ({ title: item.action || 'Activity', detail: [item.time, item.details].filter(Boolean).join(' · ') })) : []),
             ].slice(0, 7);
             setNotificationItems(items);
-            setNotificationCount(pending.length + unclaimed.length);
+            setNotificationCount((canAccess(auth, 'discount.approve') ? pending.length : 0) + (canAccess(auth, 'sales.view_all') ? unclaimed.length : 0));
         } catch {
             setNotificationItems([]);
             setNotificationCount(0);
@@ -95,7 +113,7 @@ export default function AdminLayout({
                 </div>
                 <span className="admin-nav-caption">MANAGE YOUR BUSINESS</span>
                 <nav>
-                    {navigation.map(({ label, icon: Icon }) => (
+                    {visibleNavigation.map(({ label, icon: Icon }) => (
                         <button
                             key={label}
                             className={
@@ -112,7 +130,7 @@ export default function AdminLayout({
                         </button>
                     ))}
                 </nav>
-                <div className="admin-notification-wrap">
+                {canSeeNotifications && <div className="admin-notification-wrap">
                     <button className={`admin-notifications ${notificationsOpen ? 'active' : ''}`} onClick={() => { refreshNotifications(); setNotificationsOpen((open) => !open); }} aria-expanded={notificationsOpen} aria-label={`Notifications${notificationCount ? `, ${notificationCount} pending` : ''}`}>
                         <Bell size={17} /><span>Notifications</span>{notificationCount > 0 && <b>{notificationCount > 99 ? '99+' : notificationCount}</b>}
                     </button>
@@ -121,7 +139,7 @@ export default function AdminLayout({
                         {notificationItems.length ? notificationItems.map((item, index) => <button className="admin-notification-item" key={`${item.title}-${index}`} onClick={() => { setNotificationsOpen(false); onNavigate('Operations'); }}>{item.title}<small>{item.detail}</small></button>) : <p className="admin-muted">You’re all caught up.</p>}
                         <button className="admin-notification-all" onClick={() => { setNotificationsOpen(false); onNavigate('Operations'); }}>View operations</button>
                     </section>}
-                </div>
+                </div>}
                 <button className="admin-theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`}>
                     {dark ? <Sun size={16} /> : <Moon size={16} />}
                     {dark ? 'Light theme' : 'Dark theme'}
@@ -130,10 +148,10 @@ export default function AdminLayout({
                     <ShoppingCart size={16} />
                     Back to sale
                 </button>
-                <button className="admin-back admin-history-link" onClick={onSalesHistory}>
+                {canSeeHistory && <button className="admin-back admin-history-link" onClick={onSalesHistory}>
                     <ReceiptText size={16} />
                     Sales history
-                </button>
+                </button>}
                 <button className="admin-logout" onClick={onLogout}>
                     <LogOut size={16} />
                     Log out
@@ -144,9 +162,9 @@ export default function AdminLayout({
                     <div className="admin-mobile-brand"><span className="admin-brandmark">{shopName?.[0]?.toUpperCase() || 'S'}</span><strong>{shopName || 'Your shop'}</strong></div>
                     <button onClick={onBack}><ShoppingCart size={15} /> Sale</button>
                 </header>
-                <button className="admin-mobile-history" onClick={onSalesHistory}><ReceiptText size={15} /> Sales history</button>
+                {canSeeHistory && <button className="admin-mobile-history" onClick={onSalesHistory}><ReceiptText size={15} /> Sales history</button>}
                 <nav className="admin-mobile-nav" aria-label="Owner navigation">
-                    {navigation.map(({ label, icon: Icon }) => (
+                    {visibleNavigation.map(({ label, icon: Icon }) => (
                         <button key={label} className={section === label || (section === 'End of day' && label === 'Reports') ? 'active' : ''} onClick={() => onNavigate(label)}>
                             <Icon size={16} /><span>{label}</span>
                         </button>

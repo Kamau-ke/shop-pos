@@ -5,6 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Owner;
 use App\Models\User;
 use App\Models\shop;
+use App\Models\Counter;
+use App\Models\PaymentMethod;
+use App\Models\Permission;
+use App\Models\Role;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +18,9 @@ class SetupController extends Controller
 {
     public function show()
     {
-        return inertia('SetupPage', ['available' => !User::query()->exists()]);
+        abort_if(User::query()->exists(), 404);
+
+        return inertia('auth/SetupPage', ['available' => true]);
     }
 
     public function store(Request $request)
@@ -44,12 +50,39 @@ class SetupController extends Controller
                 'currency' => 'KES',
             ]);
 
+            $adminRole = Role::create(['name' => 'Admin', 'is_system' => true]);
+
+            $permissionGroups = [
+                'dashboard' => ['dashboard.view'],
+                'sales' => ['sale.sell', 'sale.hold', 'sales.view_own', 'sales.view_all', 'sales.void', 'sales.refund'],
+                'discounts' => ['discount.request', 'discount.approve'],
+                'products' => ['products.view', 'products.create', 'products.edit'],
+                'suppliers' => ['suppliers.manage'],
+                'stock' => ['stock.view', 'stock.receive', 'stock.adjust'],
+                'reports' => ['reports.view'],
+                'audit' => ['activity.view'],
+                'staff' => ['staff.manage', 'passwords.reset', 'roles.manage'],
+                'settings' => ['settings.manage'],
+            ];
+            foreach ($permissionGroups as $group => $codes) {
+                foreach ($codes as $code) {
+                    $permission = Permission::create(['code' => $code, 'group' => $group]);
+                    $adminRole->permissions()->attach($permission);
+                }
+            }
+
+            foreach ([['cash', 'Cash'], ['mpesa', 'M-Pesa'], ['credit', 'Credit']] as [$code, $label]) {
+                PaymentMethod::create(['code' => $code, 'label' => $label, 'enabled' => true]);
+            }
+            Counter::create(['name' => 'receipt', 'value' => 0]);
+
             $user = User::create([
                 'shop_id' => $shop->id,
                 'name' => $data['name'],
                 'email' => $data['email'],
                 'phone' => $data['phone'],
                 'role' => 'owner',
+                'role_id' => $adminRole->id,
                 'active' => true,
                 'password' => $data['password'],
             ]);

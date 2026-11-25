@@ -14,6 +14,9 @@ class SaleItem extends Model
         'unit_price',
         'quantity',
         'line_total',
+        'batch_id',
+        'cost_price',
+        'vat_amount',
     ];
 
     protected function casts(): array
@@ -22,6 +25,8 @@ class SaleItem extends Model
             'unit_price' => 'decimal:2',
             'quantity' => 'integer',
             'line_total' => 'decimal:2',
+            'cost_price' => 'decimal:2',
+            'vat_amount' => 'decimal:2',
         ];
     }
 
@@ -34,4 +39,7 @@ class SaleItem extends Model
     {
         return $this->belongsTo(Product::class);
     }
+
+    public function batch(): BelongsTo { return $this->belongsTo(Batch::class); }
+    public function refundItems(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(RefundItem::class); }
 }

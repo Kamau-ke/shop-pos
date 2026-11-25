@@ -1,25 +1,35 @@
+import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { X } from 'lucide-react';
 import type { Product } from '../../types/types';
 import AdminTitle from '../../components/admin/AdminTitle';
-import { categories, categoryMap } from '../../data/products';
+import { categories } from '../../data/products';
+import { canAccess } from '../../lib/permissions';
 
 export default function AdminProducts({
     products,
     onSave,
     notify,
+    initialAdding = false,
 }: {
     products: Product[];
     onSave: (products: Product[]) => void;
     notify: (message: string) => void;
+    initialAdding?: boolean;
 }) {
     const [query, setQuery] = useState('');
     const [receiveId, setReceiveId] = useState<number | ''>('');
     const [quantity, setQuantity] = useState('');
     const [buyingPrice, setBuyingPrice] = useState('');
     const [supplier, setSupplier] = useState('');
-    const [adding, setAdding] = useState(false);
+    const [adding, setAdding] = useState(initialAdding);
+    const { flash, auth } = usePage<{ flash?: { createdProduct?: Product }; auth?: { isAdmin?: boolean; permissions?: string[] } }>().props;
+    const canCreate = canAccess(auth, 'products.create');
+    const canEdit = canAccess(auth, 'products.edit');
+    const canViewStock = canAccess(auth, 'stock.view');
+    const canReceive = canAccess(auth, 'stock.receive');
+    const canAdjust = canAccess(auth, 'stock.adjust');
     const [supplierOptions] = useState<{ name: string }[]>(() => { try { return JSON.parse(localStorage.getItem('pos-suppliers') || '[]') as { name: string }[]; } catch { return []; } });
     const [newProduct, setNewProduct] = useState({
         name: '',
@@ -67,28 +77,33 @@ export default function AdminProducts({
     const add = (event: FormEvent) => {
         event.preventDefault();
         if (!newProduct.name.trim() || Number(newProduct.price) <= 0) return;
-        onSave([
-            ...products,
-            {
-                id: Math.max(0, ...products.map((product) => product.id)) + 1,
-                shopId: 1,
-                categoryId: categoryMap[newProduct.category] ?? null,
-                name: newProduct.name.trim(),
-                barcode: newProduct.barcode,
-                buyingPrice: Number(newProduct.buyingPrice) || 0,
-                sellingPrice: Number(newProduct.price),
-                stock: Number(newProduct.stock) || 0,
-                reorderLevel: Number(newProduct.reorderLevel) || 0,
-                active: true,
-                supplier: newProduct.supplier || undefined,
-                vatCategory: newProduct.vatCategory as Product['vatCategory'],
-                trackExpiry: newProduct.trackExpiry,
-                expiryDate: newProduct.expiryDate || undefined,
+        router.post('/products', {
+            name: newProduct.name.trim(),
+            barcode: newProduct.barcode.trim() || null,
+            category_name: newProduct.category,
+            supplier_name: newProduct.supplier || null,
+            buying_price: Number(newProduct.buyingPrice) || 0,
+            selling_price: Number(newProduct.price),
+            stock: Number(newProduct.stock) || 0,
+            reorder_level: Number(newProduct.reorderLevel) || 0,
+            vat_category: newProduct.vatCategory === 'zero-rated' ? 'zero' : newProduct.vatCategory,
+            track_expiry: newProduct.trackExpiry,
+            expiry_date: newProduct.expiryDate || null,
+        }, {
+            preserveScroll: true,
+            onSuccess: (page) => {
+                const created = (page.props.flash as { createdProduct?: Product } | undefined)?.createdProduct;
+                if (!created) {
+                    notify('Product was saved, but the updated product list did not load. Refresh to see it.');
+                    return;
+                }
+                onSave([...products.filter((product) => product.id !== created.id), created]);
+                setAdding(false);
+                setNewProduct({ name: '', price: '', stock: '0', barcode: '', category: 'Snacks', supplier: '', buyingPrice: '', reorderLevel: '5', vatCategory: 'standard', trackExpiry: false, expiryDate: '' });
+                notify('Product added');
             },
-        ]);
-        setAdding(false);
-        setNewProduct({ name: '', price: '', stock: '0', barcode: '', category: 'Snacks', supplier: '', buyingPrice: '', reorderLevel: '5', vatCategory: 'standard', trackExpiry: false, expiryDate: '' });
-        notify('Product added');
+            onError: (errors) => notify(Object.values(errors)[0] || 'Could not save the product.'),
+        });
     };
     const edit = (product: Product) => {
         const name = window.prompt('Product name', product.name);
@@ -117,7 +132,7 @@ export default function AdminProducts({
         <>
             <AdminTitle
                 title="Products and stock"
-                right={
+                right={canCreate ? (
                     <div className="admin-title-actions">
                         <label className="admin-outline file-button">
                             Import CSV
@@ -187,7 +202,7 @@ export default function AdminProducts({
                             Add product
                         </button>
                     </div>
-                }
+                ) : undefined}
             />
             <div className="admin-products-layout">
                 <section>
@@ -203,8 +218,8 @@ export default function AdminProducts({
                                 <tr>
                                     <th>Product</th>
                                     <th>Price</th>
-                                    <th>Stock</th>
-                                    <th>Action</th>
+                                    {canViewStock && <th>Stock</th>}
+                                    {canEdit && <th>Action</th>}
                                 </tr>
                             </thead>
                             <tbody>
@@ -212,7 +227,7 @@ export default function AdminProducts({
                                     <tr key={product.id}>
                                         <td>{product.name}</td>
                                         <td>{product.sellingPrice}</td>
-                                        <td>
+                                        {canViewStock && <td>
                                             {product.stock <=
                                             product.reorderLevel ? (
                                                 <span className="low-stock-tag">
@@ -221,14 +236,14 @@ export default function AdminProducts({
                                             ) : (
                                                 product.stock
                                             )}
-                                        </td>
+                                        </td>}
                                         <td>
-                                            <button
+                                            {canEdit && <button
                                                 className="admin-link"
                                                 onClick={() => edit(product)}
                                             >
                                                 Edit
-                                            </button>
+                                            </button>}
                                         </td>
                                     </tr>
                                 ))}
@@ -236,7 +251,7 @@ export default function AdminProducts({
                         </table>
                     </div>
                 </section>
-                <form className="admin-card admin-form" onSubmit={receive}>
+                {canReceive && <form className="admin-card admin-form" onSubmit={receive}>
                     <h2>Receive stock</h2>
                     <label>
                         Product
@@ -296,7 +311,7 @@ export default function AdminProducts({
                         />
                     </label>
                     <button className="admin-primary full">Add to stock</button>
-                    <button
+                    {canAdjust && <button
                         type="button"
                         className="admin-link stock-adjust-link"
                         onClick={() => {
@@ -328,8 +343,8 @@ export default function AdminProducts({
                         }}
                     >
                         Stock adjustment (damage, loss)
-                    </button>
-                </form>
+                    </button>}
+                </form>}
             </div>
             {adding && (
                 <div className="admin-overlay">
@@ -355,7 +370,7 @@ export default function AdminProducts({
                             <label>Opening stock<input className="admin-input" type="number" min="0" value={newProduct.stock} onChange={event => setNewProduct({ ...newProduct, stock: event.target.value })} /></label>
                             <label>Reorder level<input className="admin-input" type="number" min="0" value={newProduct.reorderLevel} onChange={event => setNewProduct({ ...newProduct, reorderLevel: event.target.value })} /></label>
                             <label className="ops-check"><input type="checkbox" checked={newProduct.trackExpiry} onChange={event => setNewProduct({ ...newProduct, trackExpiry: event.target.checked })} />Track expiry dates</label>
-                            {newProduct.trackExpiry && <label>Expiry date<input className="admin-input" type="date" value={newProduct.expiryDate} onChange={event => setNewProduct({ ...newProduct, expiryDate: event.target.value })} /></label>}
+                            {newProduct.trackExpiry && <label>Expiry date<input className="admin-input" type="date" min={new Date().toISOString().slice(0, 10)} required={Number(newProduct.stock) > 0} value={newProduct.expiryDate} onChange={event => setNewProduct({ ...newProduct, expiryDate: event.target.value })} /></label>}
                         </div>
                         <div className="ops-modal-actions"><button type="button" className="admin-outline" onClick={() => setAdding(false)}>Cancel</button><button className="admin-primary">Save product</button></div>
                     </form>

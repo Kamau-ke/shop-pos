@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Product;
+use App\Models\Shift;
+use App\Models\User;
+use App\Services\ShiftService;
+use Illuminate\Http\Request;
+use Inertia\Response;
+
+class PosController extends Controller
+{
+    public function sale(Request $request, ShiftService $shiftService): Response
+    {
+        $products = Product::query()
+            ->active()
+            ->where('shop_id', $request->user()->shop_id)
+            ->with(['category', 'supplier'])
+            ->withStock()
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Product $product) => [
+                'id' => $product->id,
+                'shopId' => $product->shop_id,
+                'categoryId' => match ($product->category?->name) {
+                    'Drinks' => 1,
+                    'Bakery' => 2,
+                    'Snacks' => 3,
+                    'Household' => 4,
+                    default => $product->category_id,
+                },
+                'name' => $product->name,
+                'sku' => $product->sku,
+                'barcode' => $product->barcode,
+                'buyingPrice' => (float) $product->buying_price,
+                'sellingPrice' => (float) $product->selling_price,
+                'stock' => (int) ($product->stock ?? 0),
+                'reorderLevel' => (int) $product->reorder_level,
+                'active' => (bool) $product->active,
+                'supplier' => $product->supplier?->name,
+                'vatCategory' => $product->vat_category?->value === 'zero' ? 'zero-rated' : ($product->vat_category?->value ?? 'standard'),
+                'trackExpiry' => (bool) $product->track_expiry,
+            ])
+            ->values();
+
+        $staff = User::query()
+            ->where('shop_id', $request->user()->shop_id)
+            ->orderBy('name')
+            ->get()
+            ->map(fn (User $user) => [
+                'id' => $user->id,
+                'name' => $user->name,
+                'email' => $user->email,
+                'phone' => $user->phone,
+                'contact' => $user->phone ?: $user->email,
+                'role' => $user->role,
+                'active' => (bool) $user->active,
+            ])
+            ->values();
+
+        $serializeShift = fn (Shift $shift): array => [
+            'id' => $shift->id,
+            'openedAt' => $shift->opened_at?->toIso8601String(),
+            'openingCash' => (float) $shift->opening_cash,
+            'closedAt' => $shift->closed_at?->toIso8601String(),
+            'countedCash' => $shift->counted_cash === null ? null : (float) $shift->counted_cash,
+            'expectedCash' => $shift->expected_cash === null ? $shiftService->expectedCash($shift) : (float) $shift->expected_cash,
+            'open' => $shift->closed_at === null,
+        ];
+        $currentShiftModel = Shift::query()
+            ->where('cashier_id', $request->user()->id)
+            ->whereNull('closed_at')
+            ->first();
+        $currentShift = $currentShiftModel ? $serializeShift($currentShiftModel) : null;
+        $shiftHistory = Shift::query()
+            ->where('cashier_id', $request->user()->id)
+            ->latest('opened_at')
+            ->limit(10)
+            ->get()
+            ->map($serializeShift)
+            ->values();
+
+        return inertia('app', ['products' => $products, 'staff' => $staff, 'currentShift' => $currentShift, 'shiftHistory' => $shiftHistory]);
+    }
+}
