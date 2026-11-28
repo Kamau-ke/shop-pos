@@ -11,6 +11,8 @@ class SaleItem extends Model
         'sale_id',
         'product_id',
         'name',
+        'unit_type',
+        'unit_quantity',
         'unit_price',
         'quantity',
         'line_total',
@@ -24,6 +26,7 @@ class SaleItem extends Model
         return [
             'unit_price' => 'decimal:2',
             'quantity' => 'integer',
+            'unit_quantity' => 'decimal:3',
             'line_total' => 'decimal:2',
             'cost_price' => 'decimal:2',
             'vat_amount' => 'decimal:2',

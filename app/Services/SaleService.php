@@ -117,6 +117,8 @@ class SaleService
                         'product_id' => $line['product']->id,
                         'batch_id' => $batch->id,
                         'name' => $line['product']->name,
+                        'unit_type' => $line['product']->unit_type ?? 'piece',
+                        'unit_quantity' => $line['product']->unit_quantity ?? 1,
                         'unit_price' => $line['product']->selling_price,
                         'cost_price' => $batch->buying_price,
                         'vat_amount' => round($line['vatAmount'] * $vatMultiplier * $qty / $line['quantity'], 2),

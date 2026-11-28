@@ -1,0 +1,28 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('products', function (Blueprint $table) {
+            $table->decimal('unit_quantity', 10, 3)->default(1)->after('unit_type');
+        });
+        Schema::table('sale_items', function (Blueprint $table) {
+            $table->decimal('unit_quantity', 10, 3)->default(1)->after('unit_type');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('sale_items', function (Blueprint $table) {
+            $table->dropColumn('unit_quantity');
+        });
+        Schema::table('products', function (Blueprint $table) {
+            $table->dropColumn('unit_quantity');
+        });
+    }
+};

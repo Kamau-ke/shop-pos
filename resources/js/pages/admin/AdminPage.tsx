@@ -20,8 +20,10 @@ export type AdminPageProps = {
     onSalesHistory?: () => void;
     onLogout?: () => void;
     staff?: StaffMember[];
+    supplierOptions?: { name: string }[];
     shifts?: { id: number; cashier: string; role: string; openedAt: string | null; openingCash: number; closedAt: string | null; countedCash: number | null; expectedCash: number; open: boolean }[];
     initialProducts?: Product[];
+    initialSettings?: SettingsData | null;
     shopName?: string;
     initialSection?: AdminSection;
     initialOperationsTab?: OperationsTab;
@@ -49,7 +51,7 @@ const save = (key: string, value: unknown) => {
 const todayKey = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: initialStaff = [], shifts = [], initialProducts, shopName, initialSection = 'Dashboard', initialOperationsTab, initialDarkTheme = false, initialAddProduct = false }: AdminPageProps) {
+export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: initialStaff = [], supplierOptions = [], shifts = [], initialProducts, initialSettings, shopName, initialSection = 'Dashboard', initialOperationsTab, initialDarkTheme = false, initialAddProduct = false }: AdminPageProps) {
     const { shopName: sharedShopName, auth } = usePage<{ shopName?: string; auth?: { isAdmin?: boolean; permissions?: string[] } }>().props;
     const sectionPermissions: Record<AdminSection, string[]> = {
         Dashboard: ['dashboard.view'],
@@ -86,7 +88,7 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
     const [staff, setStaff] = useState<StaffMember[]>(initialStaff);
     useEffect(() => setStaff(initialStaff), [initialStaff]);
     const [shopSettings, setShopSettings] = useState<SettingsData>(() =>
-        load('pos-settings', {
+        initialSettings ?? load('pos-settings', {
             shopName: currentShopName || 'Your shop',
             address: '',
             phone: '',
@@ -98,6 +100,12 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
             currency: 'KES',
         }),
     );
+    useEffect(() => {
+        if (initialSettings) {
+            setShopSettings(initialSettings);
+            save('pos-settings', initialSettings);
+        }
+    }, [initialSettings]);
     useEffect(() => {
         if (currentShopName) {
             setShopSettings((settings) => ({ ...settings, shopName: currentShopName }));
@@ -138,9 +146,14 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
         save('pos-staff', next);
     };
     const updateSettings = (next: SettingsData) => {
-        setShopSettings(next);
-        save('pos-settings', next);
-        notify('Settings saved');
+        router.put('/admin/settings', next, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setShopSettings(next);
+                save('pos-settings', next);
+                notify('Settings saved');
+            },
+        });
     };
 
     let page: ReactNode;
@@ -165,6 +178,7 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
                     onSave={updateInventory}
                     notify={notify}
                     initialAdding={initialAddProduct}
+                    supplierOptions={supplierOptions}
                 />
             );
             break;

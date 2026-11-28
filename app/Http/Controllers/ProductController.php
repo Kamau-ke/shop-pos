@@ -36,7 +36,9 @@ class ProductController extends Controller
         abort_unless($product->shop_id === $request->user()->shop_id, 404);
         $product = $products->update($product, $request->user(), $request->validated());
 
-        return $request->expectsJson() ? response()->json(['product' => $product]) : back()->with('updatedProductId', $product->id);
+        return $request->expectsJson()
+            ? response()->json(['product' => $this->toPosProduct($product)])
+            : back()->with('updatedProduct', $this->toPosProduct($product));
     }
 
     public function deactivate(Request $request, Product $product, ProductService $products): RedirectResponse|JsonResponse
@@ -59,7 +61,10 @@ class ProductController extends Controller
                 'Household' => 4,
                 default => $product->category_id,
             },
+            'categoryName' => $product->category?->name,
             'name' => $product->name,
+            'unitType' => $product->unit_type ?? 'piece',
+            'unitQuantity' => (float) ($product->unit_quantity ?? 1),
             'sku' => $product->sku,
             'barcode' => $product->barcode,
             'buyingPrice' => (float) $product->buying_price,

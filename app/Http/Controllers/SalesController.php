@@ -9,6 +9,7 @@ use App\Services\RefundService;
 use App\Services\SaleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
+use Inertia\Inertia;
 
 class SalesController extends Controller
 {
@@ -26,7 +27,38 @@ class SalesController extends Controller
 
         if ($request->expectsJson()) return response()->json(['sale' => $sale], 201);
 
-        return back()->with('completedSaleId', $sale->id);
+        Inertia::flash('completedSale', [
+            'id' => $sale->id,
+            'shopId' => $sale->shop_id,
+            'receiptNo' => $sale->receipt_no,
+            'cashierId' => $sale->cashier_id,
+            'items' => $sale->items->map(fn ($item) => [
+                'id' => $item->id,
+                'saleId' => $item->sale_id,
+                'productId' => $item->product_id,
+                'name' => $item->name,
+                'unitType' => $item->unit_type ?? 'piece',
+                'unitQuantity' => (float) ($item->unit_quantity ?? 1),
+                'unitPrice' => (float) $item->unit_price,
+                'quantity' => $item->quantity,
+                'lineTotal' => (float) $item->line_total,
+            ])->values()->all(),
+            'payments' => $sale->payments->map(fn ($payment) => [
+                'id' => $payment->id,
+                'saleId' => $payment->sale_id,
+                'method' => $payment->method,
+                'amount' => (float) $payment->amount,
+            ])->values()->all(),
+            'subtotal' => (float) $sale->subtotal,
+            'discount' => (float) $sale->discount,
+            'total' => (float) $sale->total,
+            'amountTendered' => $sale->amount_tendered === null ? null : (float) $sale->amount_tendered,
+            'change' => $sale->change === null ? null : (float) $sale->change,
+            'status' => $sale->status->value,
+            'createdAt' => $sale->created_at?->toIso8601String(),
+        ]);
+
+        return back();
     }
 
     public function void(Sale $sale, RefundService $refunds): RedirectResponse|JsonResponse

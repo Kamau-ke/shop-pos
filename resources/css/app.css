@@ -297,6 +297,8 @@ body{zoom:1;background:#f3f4f6;color:#1f2937}
 .login-setup-link{display:block;margin:12px auto 0;color:#1f2937;font-size:12px;text-align:center;text-decoration:underline}
 .setup-link{display:flex;align-items:center;justify-content:center;text-decoration:none}
 .ops-add-product-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 14px;margin-top:12px}
+.admin-product-overlay{overflow-y:auto;place-items:start center}
+.admin-product-modal{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px);overflow-y:auto;overscroll-behavior:contain}
 .ops-add-product-grid>label{display:flex;flex-direction:column;gap:6px;color:#4c5868;font-size:12px}
 .ops-form-section-title{grid-column:1/-1;padding-top:10px;border-top:1px solid #e5e7eb;color:#1f2937;font-size:13px;font-weight:700}
 .ops-margin-preview{align-self:end;margin:0 0 12px;color:#155f48;font-size:12px;font-weight:700}

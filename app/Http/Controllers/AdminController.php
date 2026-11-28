@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Supplier;
 use App\Models\Shift;
+use App\Models\Product;
+use App\Models\shop;
 use App\Services\ShiftService;
 use Illuminate\Http\Request;
 
@@ -15,6 +17,7 @@ class AdminController extends Controller
     public function index(Request $request, ?string $section = null, ?string $tab = null)
     {
         $actor = $request->user();
+        $shop = $actor->shop;
         $sections = [
             'dashboard' => 'Dashboard',
             'products' => 'Products',
@@ -142,14 +145,92 @@ class AdminController extends Controller
                 })
                 ->values()
             : [];
+        $products = $can('products.view')
+            ? Product::query()
+                ->where('shop_id', $actor->shop_id)
+                ->with(['category', 'supplier'])
+                ->withStock()
+                ->orderBy('name')
+                ->get()
+                ->map(fn (Product $product) => [
+                    'id' => $product->id,
+                    'shopId' => $product->shop_id,
+                    'categoryId' => match ($product->category?->name) {
+                        'Drinks' => 1,
+                        'Bakery' => 2,
+                        'Snacks' => 3,
+                        'Household' => 4,
+                        default => $product->category_id,
+                    },
+                    'categoryName' => $product->category?->name,
+                    'name' => $product->name,
+                    'unitType' => $product->unit_type ?? 'piece',
+                    'unitQuantity' => (float) ($product->unit_quantity ?? 1),
+                    'sku' => $product->sku,
+                    'barcode' => $product->barcode,
+                    'buyingPrice' => (float) $product->buying_price,
+                    'sellingPrice' => (float) $product->selling_price,
+                    'stock' => (int) ($product->stock ?? 0),
+                    'reorderLevel' => (int) $product->reorder_level,
+                    'active' => (bool) $product->active,
+                    'supplier' => $product->supplier?->name,
+                    'vatCategory' => $product->vat_category?->value === 'zero' ? 'zero-rated' : ($product->vat_category?->value ?? 'standard'),
+                    'trackExpiry' => (bool) $product->track_expiry,
+                ])
+                ->values()
+            : [];
 
         return inertia('admin/AdminPage', [
             'staff' => $staff,
             'suppliers' => $suppliers,
+            'supplierOptions' => collect($suppliers)->map(fn (array $supplier) => ['name' => $supplier['name']])->values(),
             'shifts' => $shifts,
+            'initialProducts' => $products,
+            'initialSettings' => $shop ? [
+                'shopName' => $shop->name,
+                'address' => $shop->address ?? '',
+                'phone' => $shop->phone ?? '',
+                'header' => $shop->receipt_header ?? '',
+                'footer' => $shop->receipt_footer ?? '',
+                'paper' => $shop->paper_width ?? '80mm',
+                'blockOutOfStock' => (bool) $shop->block_out_of_stock,
+                'allowDiscount' => (bool) $shop->allow_discount,
+                'currency' => $shop->currency ?? 'KES',
+            ] : null,
             'initialSection' => $sections[$sectionSlug],
             'initialOperationsTab' => $sectionSlug === 'operations' ? $tabs[$tabSlug] : 'M-Pesa payments',
         ]);
+    }
+
+    public function updateSettings(Request $request)
+    {
+        $data = $request->validate([
+            'shopName' => ['required', 'string', 'max:255'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', 'string', 'max:32'],
+            'header' => ['nullable', 'string', 'max:255'],
+            'footer' => ['nullable', 'string', 'max:255'],
+            'paper' => ['required', 'in:58mm,80mm'],
+            'blockOutOfStock' => ['required', 'boolean'],
+            'allowDiscount' => ['required', 'boolean'],
+            'currency' => ['required', 'string', 'size:3'],
+        ]);
+
+        $shop = $request->user()->shop;
+        abort_unless($shop instanceof shop, 404);
+        $shop->update([
+            'name' => $data['shopName'],
+            'address' => $data['address'] ?? null,
+            'phone' => $data['phone'] ?? null,
+            'receipt_header' => $data['header'] ?? null,
+            'receipt_footer' => $data['footer'] ?? null,
+            'paper_width' => $data['paper'],
+            'block_out_of_stock' => $data['blockOutOfStock'],
+            'allow_discount' => $data['allowDiscount'],
+            'currency' => strtoupper($data['currency']),
+        ]);
+
+        return back()->with('success', 'Shop settings saved.');
     }
 
     

@@ -10,8 +10,9 @@ use Illuminate\Http\Request;
 
 class NotificationController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, NotificationService $notificationService)
     {
+        $notificationService->checkExpiringSoon(30, $request->user()->shop_id);
         $notifications = Notification::query()
             ->where(fn ($q) => $q->whereHas('product', fn ($p) => $p->where('shop_id', $request->user()->shop_id))->orWhereNull('product_id'))
             ->latest()->paginate(50);

@@ -13,7 +13,7 @@ use Illuminate\Validation\Rule;
 
 class StockController extends Controller
 {
-    public function receive(Request $request, StockService $stock): RedirectResponse|JsonResponse
+    public function receive(Request $request, StockService $stock, NotificationService $notifications): RedirectResponse|JsonResponse
     {
         $data = $request->validate([
             'product_id' => ['required', 'integer', 'exists:products,id'],
@@ -26,6 +26,8 @@ class StockController extends Controller
         ]);
         $product = Product::query()->where('shop_id', $request->user()->shop_id)->findOrFail($data['product_id']);
         $batch = $stock->receive($product, (int) $data['quantity'], (float) $data['buying_price'], $request->user(), $data);
+        $notifications->checkLowStock($product->refresh());
+        $notifications->checkExpiringSoon(30, $request->user()->shop_id, $product->id);
 
         return $request->expectsJson() ? response()->json(['batch' => $batch], 201) : back()->with('receivedBatchId', $batch->id);
     }

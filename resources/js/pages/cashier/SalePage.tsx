@@ -16,9 +16,14 @@ import { canAccess, canAccessAny } from '../../lib/permissions';
 
 interface SalePageProps { onLogout: () => void; onComplete: (sale: Sale) => void; initialProducts?: Product[]; initialStaff?: StaffMember[] }
 
+const localDateKey = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+};
+
 export default function SalePage({ onLogout, onComplete, initialProducts, initialStaff }: SalePageProps) {
   type ShiftRecord = { id: number; openedAt: string | null; openingCash: number; closedAt: string | null; countedCash: number | null; expectedCash: number; open: boolean };
-  const { auth, currentShift, shiftHistory = [] } = usePage<{ auth?: { user?: { role?: string }; isAdmin?: boolean; permissions?: string[] }; currentShift?: ShiftRecord | null; shiftHistory?: ShiftRecord[] }>().props;
+  const { auth, currentShift, shiftHistory = [] } = usePage<{ auth?: { user?: { id?: number; role?: string }; isAdmin?: boolean; permissions?: string[] }; currentShift?: ShiftRecord | null; shiftHistory?: ShiftRecord[] }>().props;
   const canHold = canAccess(auth, 'sale.hold');
   const canRequestDiscount = canAccess(auth, 'discount.request');
   const canOpenAdmin = auth?.user?.role?.toLowerCase() !== 'cashier' && canAccessAny(auth, ['dashboard.view', 'products.view', 'reports.view', 'staff.manage', 'settings.manage', 'discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'roles.manage', 'stock.view']);
@@ -36,16 +41,22 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [tendered, setTendered] = useState('');
   const [reference, setReference] = useState('');
-  const [heldSales, setHeldSales] = useState<HeldSale[]>([
-    { id: -1, label: '[LABEL: Lady in red]', heldAt: '10:42', items: [{ productId: 1, name: 'Sample item', unitPrice: 160, quantity: 4 }], discount: 0, total: 640 },
-    { id: -2, label: '[LABEL]', heldAt: '11:05', items: [{ productId: 2, name: 'Sample item', unitPrice: 105, quantity: 2 }], discount: 0, total: 210 },
-  ]);
+  const heldStorageKey = `pos-held-sales-${auth?.user?.id ?? 'local'}`;
+  const [heldSales, setHeldSales] = useState<HeldSale[]>(() => {
+    try {
+      const saved = localStorage.getItem(heldStorageKey);
+      if (!saved) return [];
+      const data = JSON.parse(saved) as { date: string; sales: HeldSale[] };
+      return data.date === localDateKey() ? data.sales : [];
+    } catch { return []; }
+  });
   const [showHeldSales, setShowHeldSales] = useState(false);
   const [showSalesHistory, setShowSalesHistory] = useState(false);
   const [showAdmin, setShowAdmin] = useState(false);
   const shiftOpen = Boolean(currentShift?.open);
   const [sales, setSales] = useState<Sale[]>(() => { try { const saved = localStorage.getItem('pos-sales-history'); return saved ? JSON.parse(saved) as Sale[] : createSampleSales(); } catch { return createSampleSales(); } });
   const [toast, setToast] = useState('');
+  const [submittingSale, setSubmittingSale] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const total = Math.max(0, subtotal - discount);
@@ -91,30 +102,65 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   }, [initialProducts]);
 
   useEffect(() => { focusSearch(); }, []);
+  useEffect(() => {
+    try { localStorage.setItem(heldStorageKey, JSON.stringify({ date: localDateKey(), sales: heldSales })); } catch { /* held sales remain available until this page closes */ }
+  }, [heldSales, heldStorageKey]);
   const addProduct = (product?: Product) => {
     if (!product) { notify('No matching product found'); focusSearch(); return; }
-    if (product.stock <= 0) notify(`${product.name} is out of stock · sale allowed`);
-    setCart(current => { const existing = current.find(item => item.productId === product.id); return existing ? current.map(item => item.productId === product.id ? { ...item, quantity: item.quantity + 1 } : item) : [...current, { productId: product.id, name: product.name, unitPrice: product.sellingPrice, quantity: 1 }]; });
+    const quantityInCart = cart.find(item => item.productId === product.id)?.quantity ?? 0;
+    if (quantityInCart >= product.stock) { notify(`${product.name} has only ${product.stock} in stock`); focusSearch(); return; }
+    setCart(current => { const existing = current.find(item => item.productId === product.id); return existing ? current.map(item => item.productId === product.id ? { ...item, quantity: item.quantity + 1 } : item) : [...current, { productId: product.id, name: product.name, unitType: product.unitType, unitQuantity: product.unitQuantity, unitPrice: product.sellingPrice, quantity: 1 }]; });
     setSelected(product.id); setSearch(''); focusSearch();
   };
   const removeProduct = (id: number) => { setCart(current => current.filter(item => item.productId !== id)); setSelected(null); focusSearch(); };
-  const changeQuantity = (id: number, delta: number) => { setCart(current => current.map(item => item.productId === id ? { ...item, quantity: item.quantity + delta } : item).filter(item => item.quantity > 0)); setSelected(id); focusSearch(); };
+  const changeQuantity = (id: number, delta: number) => {
+    const line = cart.find(item => item.productId === id);
+    const product = inventory.find(item => item.id === id);
+    if (delta > 0 && line && product && line.quantity >= product.stock) { notify(`${product.name} has only ${product.stock} in stock`); return; }
+    setCart(current => current.map(item => item.productId === id ? { ...item, quantity: item.quantity + delta } : item).filter(item => item.quantity > 0)); setSelected(id); focusSearch();
+  };
   const clearSale = () => { setCart([]); setDiscount(0); setSelected(null); setSearch(''); focusSearch(); };
-  const holdSale = () => { if (!cart.length) return; const now = new Date(); setHeldSales(current => [{ id: now.getTime(), label: '', heldAt: now.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false }), items: cart, discount, total }, ...current]); clearSale(); notify('Sale held'); };
+  const holdSale = () => {
+    if (!cart.length) return;
+    const label = window.prompt('Customer name or reference (optional):', '');
+    if (label === null) return;
+    const now = new Date();
+    setHeldSales(current => [{ id: now.getTime(), label: label.trim(), heldAt: now.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false }), items: cart, discount, total }, ...current]);
+    clearSale();
+    notify('Sale held');
+  };
   const resumeHeldSale = (sale: HeldSale) => { setCart(sale.items); setDiscount(sale.discount); setHeldSales(current => current.filter(item => item.id !== sale.id)); setShowHeldSales(false); };
   const startPayment = () => { if (!cart.length) return; if (!shiftOpen) { notify('Open a shift before charging a sale'); return; } setMethod('cash'); setTendered(String(total)); setReference(''); setPaymentOpen(true); };
   const completePayment = () => {
+    if (submittingSale) return;
     if (method === 'cash' && received < total) { notify('Amount received is less than the total'); return; }
-    if (method === 'card' && !reference.trim()) { notify('Enter the card slip number'); return; }
-    const now = new Date();
-    const id = now.getTime();
-    const sale: Sale = { id, shopId: 1, receiptNo: `R-${now.toISOString().slice(0, 10).replaceAll('-', '')}-${String(id).slice(-4)}`, cashierId: 1,
-      items: cart.map((item, index) => ({ id: index + 1, saleId: id, productId: item.productId, name: item.name, unitPrice: item.unitPrice, quantity: item.quantity, lineTotal: item.unitPrice * item.quantity })),
-      payments: [{ id: 1, saleId: id, method, amount: method === 'cash' ? received : total, ...(reference ? { reference } : {}) }], subtotal, discount, total,
-      amountTendered: method === 'cash' ? received : total, change: method === 'cash' ? change : 0, status: 'completed', createdAt: now.toISOString() };
-    setSales(current => { const updated = [sale, ...current]; try { localStorage.setItem('pos-sales-history', JSON.stringify(updated)); } catch { /* keep the current session history */ } return updated; });
-    setInventory(current => { const updated = current.map(product => { const line = cart.find(item => item.productId === product.id); return line ? { ...product, stock: Math.max(0, product.stock - line.quantity) } : product; }); try { localStorage.setItem('pos-products', JSON.stringify(updated)); } catch { /* keep the current session inventory */ } return updated; });
-    setPaymentOpen(false); setCart([]); setDiscount(0); onComplete(sale);
+    setSubmittingSale(true);
+    const idempotencyKey = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    router.post('/sales', {
+      items: cart.map(item => ({ product_id: item.productId, quantity: item.quantity })),
+      payment: { method, amount: method === 'cash' ? received : total },
+      discount,
+      idempotency_key: idempotencyKey,
+    }, {
+      preserveScroll: true,
+      onSuccess: page => {
+        const sale = (page.flash as { completedSale?: Sale } | undefined)?.completedSale;
+        if (!sale) { notify('Sale was saved, but its receipt could not be loaded.'); return; }
+        setPaymentOpen(false);
+        setCart([]);
+        setDiscount(0);
+        setSales(current => {
+          const updated = [sale, ...current];
+          try { localStorage.setItem('pos-sales-history', JSON.stringify(updated)); } catch { /* retain the current session history */ }
+          return updated;
+        });
+        onComplete(sale);
+      },
+      onError: errors => notify(Object.values(errors)[0] || 'Could not complete the sale.'),
+      onHttpException: response => notify(`Could not complete the sale (server error ${response.status}).`),
+      onNetworkError: () => notify('Could not reach the shop server. Check the connection and try again.'),
+      onFinish: () => setSubmittingSale(false),
+    });
   };
   const handleSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || !search.trim()) return;
@@ -137,7 +183,7 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   if (showSalesHistory) return <SalesHistoryPage sales={sales} onBack={() => setShowSalesHistory(false)} onAdmin={openAdmin} onLogout={onLogout}/>;
   if (showAdmin) return <AdminPage staff={initialStaff} initialProducts={inventory} onBack={() => { try { const saved = localStorage.getItem('pos-products'); if (saved) setInventory(JSON.parse(saved) as Product[]); } catch { /* retain the current inventory */ } refreshSales(); setShowAdmin(false); }} onSalesHistory={() => { refreshSales(); setShowAdmin(false); setShowSalesHistory(true); }} onLogout={onLogout}/>;
   return <div className="app-shell"><TopBar heldCount={heldSales.length} shiftOpen={shiftOpen} shiftDetails={shiftDetails} onHeldSales={() => setShowHeldSales(true)} onAdmin={openAdmin} onShiftAction={handleShiftAction} onLogout={onLogout}/><main className="sale-layout">
-    <ProductPanel filtered={filtered} category={category} search={search} selected={selected} searchRef={searchRef} onCategory={value => { setCategory(value); focusSearch(); }} onSearch={setSearch} onSearchKey={handleSearchKey} onAdd={addProduct} onClearSearch={() => { setSearch(''); focusSearch(); }}/>
+    <ProductPanel filtered={filtered} category={category} search={search} selected={selected} searchRef={searchRef} onCategory={value => { setCategory(value); focusSearch(); }} onSearch={setSearch} onSearchKey={handleSearchKey} onAdd={addProduct} onClearSearch={() => { setSearch(''); focusSearch(); }} onBarcode={value => { const code = value.trim().toLowerCase(); const product = inventory.find(item => item.active && (item.barcode?.toLowerCase() === code || item.sku?.toLowerCase() === code)); if (product) addProduct(product); else { setSearch(value); notify('No product matches this barcode'); focusSearch(); } }} onScanError={notify}/>
     <CartPanel cart={cart} selected={selected} subtotal={subtotal} discount={discount} total={total} onSelect={setSelected} onQuantity={changeQuantity} onRemove={removeProduct} onDiscount={() => setDiscountOpen(true)} onHold={holdSale} onClear={clearSale} onPay={startPayment} canRequestDiscount={canRequestDiscount} canHold={canHold}/>
-  </main>{paymentOpen && <PaymentModal total={total} itemCount={itemCount} method={method} tendered={tendered} reference={reference} onMethod={value => { setMethod(value); setTendered(String(total)); }} onTendered={setTendered} onReference={setReference} onClose={() => { setPaymentOpen(false); focusSearch(); }} onConfirm={completePayment} />}{discountOpen && canRequestDiscount && <DiscountModal subtotal={subtotal} currentDiscount={discount} onClose={() => { setDiscountOpen(false); focusSearch(); }} onApply={amount => { setDiscount(amount); setDiscountOpen(false); focusSearch(); }} />}{toast && <div className="toast">{toast}</div>}</div>;
+  </main>{paymentOpen && <PaymentModal total={total} itemCount={itemCount} method={method} tendered={tendered} reference={reference} onMethod={value => { setMethod(value); setTendered(String(total)); }} onTendered={setTendered} onReference={setReference} onClose={() => { if (!submittingSale) setPaymentOpen(false); focusSearch(); }} onConfirm={completePayment} />}{discountOpen && canRequestDiscount && <DiscountModal subtotal={subtotal} currentDiscount={discount} onClose={() => { setDiscountOpen(false); focusSearch(); }} onApply={amount => { setDiscount(amount); setDiscountOpen(false); focusSearch(); }} />}{toast && <div className="toast">{toast}</div>}</div>;
 }

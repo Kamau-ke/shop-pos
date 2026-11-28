@@ -92,7 +92,7 @@ export default function AdminDashboard({
                     {lowStock.slice(0, 4).map((product) => (
                         <div className="admin-data-row" key={product.id}>
                             <span>{product.name}</span>
-                            <strong>{product.stock}</strong>
+                            <strong>{product.stock} products</strong>
                         </div>
                     ))}
                     {lowStock.length === 0 && (

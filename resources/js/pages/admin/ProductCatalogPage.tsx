@@ -1,6 +1,8 @@
 type ProductRow = {
     id: number;
     name: string;
+    unit_type?: string;
+    unit_quantity?: number | string;
     sku: string | null;
     barcode: string | null;
     selling_price: string | number;
@@ -27,7 +29,7 @@ export default function ProductCatalogPage({ products }: { products: Page<Produc
                         <td><strong>{product.name}</strong><br/><small>{product.sku || product.barcode || 'No code'}</small></td>
                         <td>{product.category?.name || '—'}</td><td>{product.supplier?.name || '—'}</td>
                         <td>{Number(product.selling_price).toLocaleString('en-KE')}</td>
-                        <td>{product.stock ?? 0} <small>(reorder at {product.reorder_level})</small></td>
+                        <td>{product.stock ?? 0} products <small>({product.unit_quantity ?? 1} {product.unit_type ?? 'piece'} each · reorder at {product.reorder_level})</small></td>
                         <td>{product.active ? 'Active' : 'Inactive'}</td>
                     </tr>)}</tbody>
                 </table>

@@ -14,8 +14,8 @@ import {
     Bell,
     X,
 } from 'lucide-react';
-import { useState } from 'react';
-import { usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { router, usePage } from '@inertiajs/react';
 import type { AdminSection } from '../pages/admin/types';
 import { canAccess, canAccessAny } from '../lib/permissions';
 
@@ -66,17 +66,10 @@ export default function AdminLayout({
     const { auth } = usePage<{ auth?: { permissions?: string[]; isAdmin?: boolean } }>().props;
     const visibleNavigation = navigation.filter(({ label }) => canAccessAny(auth, sectionPermissions[label]));
     const canSeeHistory = canAccessAny(auth, ['sales.view_own', 'sales.view_all']);
-    const canSeeNotifications = canAccessAny(auth, ['activity.view', 'discount.approve', 'sales.view_all']);
+    const canSeeNotifications = canAccessAny(auth, ['stock.view', 'activity.view', 'discount.approve', 'sales.view_all']);
     const [notificationsOpen, setNotificationsOpen] = useState(false);
-    const [notificationItems, setNotificationItems] = useState<{ title: string; detail: string }[]>([]);
-    const [notificationCount, setNotificationCount] = useState(() => {
-        try {
-            const payments = JSON.parse(localStorage.getItem('pos-mpesa-inbox') || '[]') as { status?: string }[];
-            const discounts = JSON.parse(localStorage.getItem('pos-discount-requests') || '[]') as { status?: string }[];
-            return (canAccess(auth, 'sales.view_all') ? payments.filter((item) => item.status === 'Unclaimed').length : 0)
-                + (canAccess(auth, 'discount.approve') ? discounts.filter((item) => item.status === 'Pending').length : 0);
-        } catch { return 0; }
-    });
+    const [notificationItems, setNotificationItems] = useState<{ title: string; detail: string; id?: number; read?: boolean }[]>([]);
+    const [notificationCount, setNotificationCount] = useState(0);
     const [dark, setDark] = useState(() => {
         try { return localStorage.getItem('pos-admin-theme') === 'dark' || initialDarkTheme; } catch { return initialDarkTheme; }
     });
@@ -85,7 +78,22 @@ export default function AdminLayout({
         try { localStorage.setItem('pos-admin-theme', next ? 'dark' : 'light'); } catch { /* theme still works for this session */ }
         return next;
     });
-    const refreshNotifications = () => {
+    const refreshNotifications = async () => {
+        if (canAccess(auth, 'stock.view')) {
+            try {
+                const response = await fetch('/notifications', { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!response.ok) throw new Error('Unable to load notifications');
+                const payload = await response.json() as { notifications?: { data?: { id: number; type: string; message: string; read_at: string | null; created_at: string }[] } };
+                const rows = payload.notifications?.data ?? [];
+                setNotificationItems(rows.slice(0, 7).map((row) => ({ title: row.type === 'expiry' ? 'Expiry warning' : 'Low stock', detail: row.message, id: row.id, read: Boolean(row.read_at) })));
+                setNotificationCount(rows.filter((row) => !row.read_at).length);
+                return;
+            } catch {
+                setNotificationItems([]);
+                setNotificationCount(0);
+                return;
+            }
+        }
         try {
             const activity = JSON.parse(localStorage.getItem('pos-activity-log') || '[]') as { action?: string; details?: string; time?: string }[];
             const payments = JSON.parse(localStorage.getItem('pos-mpesa-inbox') || '[]') as { status?: string; amount?: number }[];
@@ -104,6 +112,9 @@ export default function AdminLayout({
             setNotificationCount(0);
         }
     };
+    useEffect(() => {
+        if (canSeeNotifications) void refreshNotifications();
+    }, [canSeeNotifications]);
     return (
         <div className="admin-shell" data-theme={dark ? 'dark' : 'light'}>
             <aside className="admin-sidebar">
@@ -136,8 +147,8 @@ export default function AdminLayout({
                     </button>
                     {notificationsOpen && <section className="admin-notification-panel" aria-label="Recent notifications">
                         <header><strong>Notifications</strong><button onClick={() => setNotificationsOpen(false)} aria-label="Close notifications"><X size={15} /></button></header>
-                        {notificationItems.length ? notificationItems.map((item, index) => <button className="admin-notification-item" key={`${item.title}-${index}`} onClick={() => { setNotificationsOpen(false); onNavigate('Operations'); }}>{item.title}<small>{item.detail}</small></button>) : <p className="admin-muted">You’re all caught up.</p>}
-                        <button className="admin-notification-all" onClick={() => { setNotificationsOpen(false); onNavigate('Operations'); }}>View operations</button>
+                        {notificationItems.length ? notificationItems.map((item, index) => <button className="admin-notification-item" key={`${item.title}-${index}`} onClick={() => { setNotificationsOpen(false); if ('id' in item) { router.post(`/notifications/${item.id}/read`, {}, { preserveScroll: true, onSuccess: () => { void refreshNotifications(); } }); } else onNavigate('Operations'); }}>{item.title}<small>{item.detail}</small></button>) : <p className="admin-muted">You’re all caught up.</p>}
+                        <button className="admin-notification-all" onClick={() => { setNotificationsOpen(false); if (canAccess(auth, 'stock.view')) router.get('/notifications'); else onNavigate('Operations'); }}>{canAccess(auth, 'stock.view') ? 'View all notifications' : 'View operations'}</button>
                     </section>}
                 </div>}
                 <button className="admin-theme-toggle" onClick={toggleTheme} aria-label={`Switch to ${dark ? 'light' : 'dark'} theme`}>

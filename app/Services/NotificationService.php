@@ -29,7 +29,6 @@ class NotificationService
         $count = 0;
         DB::transaction(function () use ($daysAhead, &$count): void {
             $today = today();
-            $soon = $today->copy()->addDays($daysAhead);
 
             Batch::query()->where('quantity_remaining', '>', 0)->whereDate('expiry_date', '<', $today)->orderBy('id')->lockForUpdate()->chunkById(100, function ($batches) use (&$count): void {
                 foreach ($batches as $batch) {
@@ -48,17 +47,50 @@ class NotificationService
                 }
             });
 
-            Batch::query()->with('product')->where('quantity_remaining', '>', 0)->whereBetween('expiry_date', [$today, $soon])->orderBy('id')->chunkById(100, function ($batches): void {
-                foreach ($batches as $batch) {
-                    Notification::firstOrCreate(
-                        ['type' => 'expiry', 'product_id' => $batch->product_id, 'batch_id' => $batch->id, 'read_at' => null],
-                        ['message' => "{$batch->product->name} batch {$batch->batch_no} expires on {$batch->expiry_date->toDateString()} (".$batch->quantity_remaining.' remaining).'],
-                    );
-                }
-            });
         });
 
+        $this->checkExpiringSoon($daysAhead);
+
         return $count;
+    }
+
+    public function checkExpiringSoon(int $daysAhead = 30, ?int $shopId = null, ?int $productId = null): int
+    {
+        $today = today();
+        $soon = $today->copy()->addDays($daysAhead);
+        $created = 0;
+        $query = Batch::query()
+            ->with('product')
+            ->where('quantity_remaining', '>', 0)
+            ->whereBetween('expiry_date', [$today, $soon])
+            ->when($shopId !== null, fn ($batches) => $batches->whereHas('product', fn ($products) => $products->where('shop_id', $shopId)))
+            ->when($productId !== null, fn ($batches) => $batches->where('product_id', $productId))
+            ->orderBy('id');
+
+        $query->chunkById(100, function ($batches) use (&$created): void {
+            foreach ($batches as $batch) {
+                if (! $batch->product) continue;
+                $message = "{$batch->product->name} batch {$batch->batch_no} expires on {$batch->expiry_date->toDateString()} ({$batch->quantity_remaining} remaining).";
+                $notification = Notification::query()
+                    ->where('type', 'expiry')
+                    ->where('batch_id', $batch->id)
+                    ->first();
+
+                if (! $notification) {
+                    Notification::create([
+                        'type' => 'expiry',
+                        'product_id' => $batch->product_id,
+                        'batch_id' => $batch->id,
+                        'message' => $message,
+                    ]);
+                    $created++;
+                } elseif (! $notification->read_at && $notification->message !== $message) {
+                    $notification->update(['message' => $message]);
+                }
+            }
+        });
+
+        return $created;
     }
 
     public function markRead(Notification $notification): Notification

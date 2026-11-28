@@ -20,7 +20,7 @@ interface PageProps {
 export default function TopBar({ heldCount, shiftOpen, shiftDetails, onHeldSales, onAdmin, onShiftAction, onLogout }: TopBarProps) {
   const { shopName, auth } = usePage<PageProps>().props;
   const title = shopName || 'Your shop';
-  const cashier = auth?.user?.name || 'Alex Kimani';
+  const cashier = auth?.user?.name || 'Null';
   const isCashier = auth?.user?.role?.toLowerCase() === 'cashier';
   const canOpenAdmin = !isCashier && canAccessAny(auth, ['dashboard.view', 'products.view', 'reports.view', 'staff.manage', 'settings.manage', 'discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'roles.manage', 'stock.view']);
   const canHoldSales = canAccessAny(auth, ['sale.hold']);

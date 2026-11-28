@@ -49,6 +49,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/admin/staff', [StaffController::class, 'store'])->middleware('permission:staff.manage')->name('staff.store');
     Route::put('/admin/staff/{user}', [StaffController::class, 'update'])->middleware('permission:staff.manage')->name('staff.update');
     Route::post('/suppliers', [SupplierController::class, 'store'])->middleware('permission:suppliers.manage')->name('suppliers.store');
+    Route::put('/admin/settings', [AdminController::class, 'updateSettings'])->middleware('permission:settings.manage')->name('admin.settings.update');
 });
 
 

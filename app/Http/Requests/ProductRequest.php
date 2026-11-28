@@ -17,6 +17,8 @@ class ProductRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:255'],
+            'unit_type' => ['sometimes', 'in:piece,kg,g,litre,ml'],
+            'unit_quantity' => ['sometimes', 'numeric', 'gt:0', 'max:1000000'],
             'category_id' => ['nullable', 'integer', Rule::exists('categories', 'id')->where('shop_id', $shopId)],
             'category_name' => ['nullable', 'string', 'max:255'],
             'supplier_id' => ['nullable', 'integer', Rule::exists('suppliers', 'id')->where('shop_id', $shopId)],
@@ -26,7 +28,7 @@ class ProductRequest extends FormRequest
             'buying_price' => ['required', 'numeric', 'min:0'],
             'selling_price' => ['required', 'numeric', 'min:0'],
             'stock' => ['nullable', 'integer', 'min:0'],
-            'expiry_date' => [Rule::requiredIf(fn () => $this->boolean('track_expiry') && (int) $this->input('stock', 0) > 0), 'nullable', 'date', 'after_or_equal:today'],
+            'expiry_date' => [Rule::requiredIf(fn () => $this->boolean('track_expiry')), 'nullable', 'date', 'after_or_equal:today'],
             'reorder_level' => ['nullable', 'integer', 'min:0'],
             'vat_category' => ['required', 'in:standard,zero,zero-rated,exempt'],
             'track_expiry' => ['sometimes', 'boolean'],

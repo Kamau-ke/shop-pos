@@ -13,6 +13,7 @@ class ProductService
     public function __construct(
         private readonly ActivityLogger $activityLogger,
         private readonly StockService $stockService,
+        private readonly NotificationService $notificationService,
     ) {}
 
     public function create(User $user, array $data): Product
@@ -43,6 +44,8 @@ class ProductService
                     'note' => 'Opening stock for newly created product',
                 ]);
             }
+            $this->notificationService->checkLowStock($product->refresh());
+            $this->notificationService->checkExpiringSoon(30, $user->shop_id, $product->id);
             $this->activityLogger->log($user, 'product.created', $product, null, $product->only(['name', 'sku', 'barcode', 'selling_price']));
 
             return $product->refresh()->load(['category', 'supplier']);
@@ -53,7 +56,21 @@ class ProductService
     {
         return DB::transaction(function () use ($product, $user, $data) {
             $before = $product->only(['name', 'category_id', 'supplier_id', 'buying_price', 'selling_price', 'reorder_level', 'vat_category', 'active']);
+            $categoryName = trim((string) ($data['category_name'] ?? ''));
+            if ($categoryName !== '') {
+                $data['category_id'] = Category::firstOrCreate(['shop_id' => $user->shop_id, 'name' => $categoryName])->id;
+            }
+            if (array_key_exists('supplier_name', $data)) {
+                $supplierName = trim((string) $data['supplier_name']);
+                $data['supplier_id'] = $supplierName === '' ? null : Supplier::firstOrCreate(
+                    ['shop_id' => $user->shop_id, 'name' => $supplierName],
+                    ['created_by' => $user->id],
+                )->id;
+            }
+            unset($data['category_name'], $data['supplier_name']);
+            if (($data['vat_category'] ?? null) === 'zero-rated') $data['vat_category'] = 'zero';
             $product->update($data);
+            $this->notificationService->checkLowStock($product->refresh());
             $this->activityLogger->log($user, 'product.updated', $product, $before, $product->fresh()->only(array_keys($before)));
 
             return $product->refresh();

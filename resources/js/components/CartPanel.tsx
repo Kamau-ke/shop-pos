@@ -14,7 +14,7 @@ export default function CartPanel({ cart, selected, subtotal, discount, total, o
     <h2 className="cart-heading">Current sale</h2>
     <div className="cart-lines">{cart.length === 0 ? <div className="empty-cart"><div className="empty-cart-icon"><ShoppingBag size={21}/></div><strong>Your sale is ready</strong><span>Search or select a product<br/>to add it to the cart.</span></div> : cart.map(item => <div key={item.productId} className={`cart-line ${selected === item.productId ? 'line-selected' : ''}`} onClick={() => onSelect(item.productId)}>
       <div className="line-details"><strong>{item.name}</strong><span>{money(item.unitPrice)}</span></div>
-      <div className="quantity-control"><button onClick={event => { event.stopPropagation(); if (item.quantity === 1) onRemove(item.productId); else onQuantity(item.productId, -1); }} aria-label={`Decrease ${item.name}`}><Minus size={16}/></button><span>{item.quantity}</span><button onClick={event => { event.stopPropagation(); onQuantity(item.productId, 1); }} aria-label={`Increase ${item.name}`}><Plus size={16}/></button></div>
+      <div className="quantity-control"><button onClick={event => { event.stopPropagation(); if (item.quantity === 1) onRemove(item.productId); else onQuantity(item.productId, -1); }} aria-label={`Decrease ${item.name}`}><Minus size={16}/></button><span>{item.quantity}{item.unitType && item.unitType !== 'piece' ? ` × ${item.unitQuantity ?? 1} ${item.unitType}` : ''}</span><button onClick={event => { event.stopPropagation(); onQuantity(item.productId, 1); }} aria-label={`Increase ${item.name}`}><Plus size={16}/></button></div>
       <strong className="line-total">{money(item.unitPrice * item.quantity)}</strong>
     </div>)}</div>
     <div className="cart-bottom">
