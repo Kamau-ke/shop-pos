@@ -18,9 +18,9 @@ class SetupController extends Controller
 {
     public function show()
     {
-        abort_if(User::query()->exists(), 404);
-
-        return inertia('auth/SetupPage', ['available' => true]);
+        return inertia('auth/SetupPage', [
+            'available' => ! User::query()->exists(),
+        ]);
     }
 
     public function store(Request $request)

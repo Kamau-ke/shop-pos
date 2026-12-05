@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\Batch;
+use App\Models\category as Category;
 use App\Models\Shift;
 use App\Models\User;
 use App\Services\ShiftService;
@@ -13,14 +15,20 @@ class PosController extends Controller
 {
     public function sale(Request $request, ShiftService $shiftService): Response
     {
+        $canViewCosts = $request->user()->role !== 'cashier' && $request->user()->roleRecord?->name !== 'Cashier';
+        $productsAsOf = now();
+        $productColumns = ['id', 'shop_id', 'category_id', 'name', 'unit_type', 'unit_quantity', 'sku', 'barcode', 'selling_price', 'stock', 'reorder_level', 'active', 'vat_category', 'track_expiry'];
+        if ($canViewCosts) $productColumns[] = 'buying_price';
         $products = Product::query()
             ->active()
             ->where('shop_id', $request->user()->shop_id)
-            ->with(['category', 'supplier'])
-            ->withStock()
+            ->where('updated_at', '<=', $productsAsOf)
+            ->select($productColumns)
+            ->with('category:id,name')
             ->orderBy('name')
             ->get()
-            ->map(fn (Product $product) => [
+            ->map(function (Product $product) use ($canViewCosts): array {
+                $data = [
                 'id' => $product->id,
                 'shopId' => $product->shop_id,
                 'categoryId' => match ($product->category?->name) {
@@ -36,15 +44,16 @@ class PosController extends Controller
                 'unitQuantity' => (float) ($product->unit_quantity ?? 1),
                 'sku' => $product->sku,
                 'barcode' => $product->barcode,
-                'buyingPrice' => (float) $product->buying_price,
                 'sellingPrice' => (float) $product->selling_price,
                 'stock' => (int) ($product->stock ?? 0),
                 'reorderLevel' => (int) $product->reorder_level,
                 'active' => (bool) $product->active,
-                'supplier' => $product->supplier?->name,
                 'vatCategory' => $product->vat_category?->value === 'zero' ? 'zero-rated' : ($product->vat_category?->value ?? 'standard'),
                 'trackExpiry' => (bool) $product->track_expiry,
-            ])
+                ];
+                if ($canViewCosts) $data['buyingPrice'] = (float) $product->buying_price;
+                return $data;
+            })
             ->values();
 
         $staff = User::query()
@@ -84,6 +93,44 @@ class PosController extends Controller
             ->map($serializeShift)
             ->values();
 
-        return inertia('app', ['products' => $products, 'staff' => $staff, 'currentShift' => $currentShift, 'shiftHistory' => $shiftHistory]);
+        $categories = Category::query()->where('shop_id', $request->user()->shop_id)->orderBy('name')->pluck('name')->values();
+        $expiryLots = Batch::query()
+            ->where('quantity_remaining', '>', 0)
+            ->whereBetween('expiry_date', [today(), today()->addDays(30)])
+            ->whereHas('product', fn ($query) => $query->where('shop_id', $request->user()->shop_id)->where('active', true))
+            ->with(['product:id,shop_id,category_id,name,unit_type,unit_quantity,sku,barcode,selling_price,stock,reorder_level,active', 'product.category:id,name'])
+            ->orderBy('expiry_date')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Batch $batch) => [
+                'id' => $batch->id,
+                'expiryDate' => $batch->expiry_date?->toDateString(),
+                'daysRemaining' => (int) today()->diffInDays($batch->expiry_date),
+                'quantityRemaining' => (int) $batch->quantity_remaining,
+                'product' => [
+                    'id' => $batch->product->id,
+                    'shopId' => $batch->product->shop_id,
+                    'categoryId' => match ($batch->product->category?->name) {
+                        'Drinks' => 1,
+                        'Bakery' => 2,
+                        'Snacks' => 3,
+                        'Household' => 4,
+                        default => $batch->product->category_id,
+                    },
+                    'categoryName' => $batch->product->category?->name,
+                    'name' => $batch->product->name,
+                    'unitType' => $batch->product->unit_type ?? 'piece',
+                    'unitQuantity' => (float) ($batch->product->unit_quantity ?? 1),
+                    'sku' => $batch->product->sku,
+                    'barcode' => $batch->product->barcode,
+                    'sellingPrice' => (float) $batch->product->selling_price,
+                    'stock' => (int) $batch->product->stock,
+                    'reorderLevel' => (int) $batch->product->reorder_level,
+                    'active' => (bool) $batch->product->active,
+                ],
+            ])
+            ->values();
+
+        return inertia('app', ['products' => $products, 'productsAsOf' => $productsAsOf->toIso8601String(), 'categories' => $categories, 'expiryLots' => $expiryLots, 'staff' => $staff, 'currentShift' => $currentShift, 'shiftHistory' => $shiftHistory]);
     }
 }

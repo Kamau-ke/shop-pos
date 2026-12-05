@@ -25,7 +25,15 @@ class SalesController extends Controller
             $data['discount_approval_id'] ?? null,
         );
 
-        if ($request->expectsJson()) return response()->json(['sale' => $sale], 201);
+        if ($request->expectsJson()) {
+            $saleData = $sale->toArray();
+            if ($request->user()->role === 'cashier' || $request->user()->roleRecord?->name === 'Cashier') {
+                foreach ($saleData['items'] ?? [] as &$item) unset($item['cost_price']);
+                unset($item);
+            }
+
+            return response()->json(['sale' => $saleData], 201);
+        }
 
         Inertia::flash('completedSale', [
             'id' => $sale->id,

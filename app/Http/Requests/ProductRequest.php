@@ -14,6 +14,7 @@ class ProductRequest extends FormRequest
     {
         $shopId = $this->user()->shop_id;
         $productId = $this->route('product') instanceof Product ? $this->route('product')->id : null;
+        $canViewCosts = $this->user()->role !== 'cashier' && $this->user()->roleRecord?->name !== 'Cashier';
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -25,7 +26,7 @@ class ProductRequest extends FormRequest
             'supplier_name' => ['nullable', 'string', 'max:255'],
             'sku' => ['nullable', 'string', 'max:80', Rule::unique('products', 'sku')->where('shop_id', $shopId)->ignore($productId)],
             'barcode' => ['nullable', 'string', 'max:100', Rule::unique('products', 'barcode')->where('shop_id', $shopId)->ignore($productId)],
-            'buying_price' => ['required', 'numeric', 'min:0'],
+            'buying_price' => [$canViewCosts ? 'required' : 'sometimes', 'numeric', 'min:0'],
             'selling_price' => ['required', 'numeric', 'min:0'],
             'stock' => ['nullable', 'integer', 'min:0'],
             'expiry_date' => [Rule::requiredIf(fn () => $this->boolean('track_expiry')), 'nullable', 'date', 'after_or_equal:today'],

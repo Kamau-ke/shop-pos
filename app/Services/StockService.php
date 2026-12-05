@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 class StockService
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly DashboardCache $dashboardCache) {}
 
     public function receive(Product $product, int $quantity, float $buyingPrice, ?User $user = null, array $attributes = []): Batch
     {
@@ -35,7 +35,8 @@ class StockService
             $product->increment('stock', $quantity);
             $product->update(['buying_price' => $buyingPrice]);
             $this->movement($product, $batch, $quantity, StockMovementReason::Restock, $user, $attributes['note'] ?? 'Stock received');
-            $this->activityLogger->log($user, 'stock.received', $batch, null, ['quantity' => $quantity, 'buying_price' => $buyingPrice]);
+            $this->dashboardCache->invalidateAfterCommit((int) $product->shop_id);
+            app()->terminating(fn () => $this->activityLogger->log($user, 'stock.received', $batch, null, ['quantity' => $quantity, 'buying_price' => $buyingPrice]));
 
             return $batch;
         });
@@ -61,9 +62,11 @@ class StockService
             $batch->increment('quantity_remaining', $change);
             $batch->product()->lockForUpdate()->firstOrFail()->increment('stock', $change);
             $this->movement($batch->product, $batch, $change, StockMovementReason::from($reason), $user, $note);
-            $this->activityLogger->log($user, 'stock.adjusted', $batch, null, ['change' => $change, 'reason' => $reason, 'note' => $note]);
+            $this->dashboardCache->invalidateAfterCommit((int) $batch->product->shop_id);
+            $batch = $batch->refresh();
+            app()->terminating(fn () => $this->activityLogger->log($user, 'stock.adjusted', $batch, null, ['change' => $change, 'reason' => $reason, 'note' => $note]));
 
-            return $batch->refresh();
+            return $batch;
         });
     }
 
@@ -75,13 +78,15 @@ class StockService
     }
 
     /** @return Collection<int, array{batch: Batch, quantity: int}> */
-    public function takeFromBatches(Product $product, int $quantity, ?User $user = null, ?int $saleId = null): Collection
+    public function takeFromBatches(Product $product, int $quantity, ?User $user = null, ?int $saleId = null, bool $productLocked = false): Collection
     {
         if ($quantity < 1) {
             throw ValidationException::withMessages(['quantity' => 'Sale quantity must be positive.']);
         }
 
-        $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+        if (! $productLocked) {
+            $product = Product::query()->lockForUpdate()->findOrFail($product->id);
+        }
         $batches = $product->batches()->sellable()->orderByRaw('expiry_date IS NULL, expiry_date ASC')->lockForUpdate()->get();
         if ($batches->sum('quantity_remaining') < $quantity) {
             throw ValidationException::withMessages(['stock' => "Not enough sellable stock for {$product->name}."]);

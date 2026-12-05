@@ -48,7 +48,11 @@ class HandleInertiaRequests extends Middleware
             ],
             'flash' => [
                 'createdProduct' => fn () => $request->session()->get('createdProduct'),
+                'updatedProduct' => fn () => $request->session()->get('updatedProduct'),
+                'deactivatedProductId' => fn () => $request->session()->get('deactivatedProductId'),
+                'createdCategory' => fn () => $request->session()->get('createdCategory'),
                 'createdStaff' => fn () => $request->session()->get('createdStaff'),
+                'importedProductCount' => fn () => $request->session()->get('importedProductCount'),
             ],
         ];
     }

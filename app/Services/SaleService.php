@@ -21,6 +21,7 @@ class SaleService
         private readonly StockService $stockService,
         private readonly ActivityLogger $activityLogger,
         private readonly NotificationService $notificationService,
+        private readonly DashboardCache $dashboardCache,
     ) {}
 
     /**
@@ -34,9 +35,6 @@ class SaleService
         }
 
         return DB::transaction(function () use ($cashier, $items, $payment, $idempotencyKey, $discount, $discountApprovalId) {
-            Counter::query()->firstOrCreate(['name' => 'receipt'], ['value' => 0]);
-            $counter = Counter::query()->where('name', 'receipt')->lockForUpdate()->firstOrFail();
-
             if ($idempotencyKey !== null && ($existing = Sale::query()->where('idempotency_key', $idempotencyKey)->first())) {
                 return $existing->load(['items', 'payments']);
             }
@@ -44,6 +42,9 @@ class SaleService
             $shift = Shift::query()->where('cashier_id', $cashier->id)->whereNull('closed_at')->lockForUpdate()->first();
             if (! $shift) {
                 throw ValidationException::withMessages(['shift' => 'Open a shift before recording a sale.']);
+            }
+            if ($idempotencyKey !== null && ($existing = Sale::query()->where('idempotency_key', $idempotencyKey)->first())) {
+                return $existing->load(['items', 'payments']);
             }
 
             $approval = null;
@@ -54,6 +55,16 @@ class SaleService
                 }
             }
 
+            $productIds = collect($items)->pluck('product_id')->map(fn ($id) => (int) $id)->unique()->values();
+            $productsById = Product::query()->active()->where('shop_id', $cashier->shop_id)
+                ->whereIn('id', $productIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            if ($idempotencyKey !== null && ($existing = Sale::query()->where('idempotency_key', $idempotencyKey)->first())) {
+                return $existing->load(['items', 'payments']);
+            }
+            if ($productsById->count() !== $productIds->count()) {
+                throw ValidationException::withMessages(['items' => 'A selected product is no longer available.']);
+            }
+            $shop = $cashier->shop;
             $products = [];
             $subtotal = 0.0;
             $vatTotal = 0.0;
@@ -62,12 +73,8 @@ class SaleService
                 if ($quantity < 1) {
                     throw ValidationException::withMessages(['items' => 'Each item quantity must be at least one.']);
                 }
-                $product = Product::query()->active()->where('shop_id', $cashier->shop_id)->whereKey($item['product_id'])->first();
-                if (! $product) {
-                    throw ValidationException::withMessages(['items' => 'A selected product is no longer available.']);
-                }
+                $product = $productsById->get((int) $item['product_id']);
                 $lineTotal = round((float) $product->selling_price * $quantity, 2);
-                $shop = $cashier->shop;
                 $vatRate = (float) ($shop?->vat_rate ?? 0);
                 $vatAmount = ! $shop?->vat_registered || $product->vat_category !== VatCategory::Standard || $vatRate <= 0
                     ? 0
@@ -90,6 +97,11 @@ class SaleService
                 throw ValidationException::withMessages(['payment' => 'Choose a valid payment method and enter enough to cover the sale.']);
             }
 
+            Counter::query()->firstOrCreate(['name' => 'receipt'], ['value' => 0]);
+            $counter = Counter::query()->where('name', 'receipt')->lockForUpdate()->firstOrFail();
+            if ($idempotencyKey !== null && ($existing = Sale::query()->where('idempotency_key', $idempotencyKey)->first())) {
+                return $existing->load(['items', 'payments']);
+            }
             $counter->value++;
             $counter->save();
             $sale = Sale::create([
@@ -109,7 +121,7 @@ class SaleService
             ]);
 
             foreach ($products as $line) {
-                $allocations = $this->stockService->takeFromBatches($line['product'], $line['quantity'], $cashier, $sale->id);
+                $allocations = $this->stockService->takeFromBatches($line['product'], $line['quantity'], $cashier, $sale->id, true);
                 foreach ($allocations as $allocation) {
                     $batch = $allocation['batch'];
                     $qty = $allocation['quantity'];
@@ -126,7 +138,6 @@ class SaleService
                         'line_total' => round($line['lineTotal'] * $qty / $line['quantity'], 2),
                     ]);
                 }
-                $this->notificationService->checkLowStock($line['product']->refresh());
             }
 
             Payment::create([
@@ -139,7 +150,16 @@ class SaleService
             if ($approval) {
                 $approval->update(['status' => DiscountApprovalStatus::Used]);
             }
-            $this->activityLogger->log($cashier, 'sale.completed', $sale, null, ['receipt_no' => $sale->receipt_no, 'total' => $sale->total]);
+            $this->dashboardCache->invalidateAfterCommit((int) $cashier->shop_id);
+            $saleId = $sale->id;
+            $productIdsToCheck = $productIds->all();
+            app()->terminating(function () use ($cashier, $saleId, $productIdsToCheck): void {
+                $saleForLog = Sale::query()->find($saleId);
+                if ($saleForLog) {
+                    $this->activityLogger->log($cashier, 'sale.completed', $saleForLog, null, ['receipt_no' => $saleForLog->receipt_no, 'total' => $saleForLog->total]);
+                }
+                Product::query()->whereIn('id', $productIdsToCheck)->get()->each(fn (Product $product) => $this->notificationService->checkLowStock($product));
+            });
 
             return $sale->load(['items', 'payments']);
         });

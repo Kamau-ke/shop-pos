@@ -7,6 +7,8 @@ import { createSampleSales } from '../cashier/SalesHistoryPage';
 import AdminLayout from '../../layouts/AdminLayout';
 import AdminDashboard from './AdminDashboard';
 import AdminProducts from './AdminProducts';
+import AdminLowStock from './AdminLowStock';
+import AdminAlmostExpiry from './AdminAlmostExpiry';
 import AdminReports from './AdminReports';
 import AdminEndOfDay from './AdminEndOfDay';
 import AdminStaff from './AdminStaff';
@@ -21,8 +23,14 @@ export type AdminPageProps = {
     onLogout?: () => void;
     staff?: StaffMember[];
     supplierOptions?: { name: string }[];
+    productCategories?: { id: number; name: string }[];
     shifts?: { id: number; cashier: string; role: string; openedAt: string | null; openingCash: number; closedAt: string | null; countedCash: number | null; expectedCash: number; open: boolean }[];
     initialProducts?: Product[];
+    mpesaSales?: { id: number; receiptNo: string; createdAt: string | null; items: { name: string; quantity: number }[]; mpesaAmount: number }[];
+    expiryLots?: { id: number; productName: string; sku: string | null; expiryDate: string | null; quantityRemaining: number; daysRemaining: number }[];
+    expiryPagination?: { currentPage: number; lastPage: number; total: number } | null;
+    expiryOrder?: 'shortest' | 'longest';
+    productsPagination?: { currentPage: number; lastPage: number; total: number; search: string } | null;
     initialSettings?: SettingsData | null;
     shopName?: string;
     initialSection?: AdminSection;
@@ -51,22 +59,26 @@ const save = (key: string, value: unknown) => {
 const todayKey = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: initialStaff = [], supplierOptions = [], shifts = [], initialProducts, initialSettings, shopName, initialSection = 'Dashboard', initialOperationsTab, initialDarkTheme = false, initialAddProduct = false }: AdminPageProps) {
-    const { shopName: sharedShopName, auth } = usePage<{ shopName?: string; auth?: { isAdmin?: boolean; permissions?: string[] } }>().props;
+export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: initialStaff = [], supplierOptions = [], productCategories = [], productsPagination, shifts = [], initialProducts, mpesaSales = [], expiryLots = [], expiryPagination = null, expiryOrder = 'shortest', initialSettings, shopName, initialSection = 'Dashboard', initialOperationsTab, initialDarkTheme = false, initialAddProduct = false }: AdminPageProps) {
+    const { shopName: sharedShopName, auth, dashboardData, reportsData } = usePage<{ shopName?: string; auth?: { isAdmin?: boolean; permissions?: string[] }; dashboardData?: { total: number; transactions: number; cash: number; mpesa: number; hours: number[]; topProducts: { name: string; quantity: number }[]; lowStock: { id: number; name: string; stock: number; reorderLevel: number }[] } | null; reportsData?: { rows: { name: string; sales: number; transactions: number }[]; period: 'Today' | '7 days' | '30 days' | 'Custom'; group: 'day' | 'product' | 'cashier'; start: string; end: string; currentPage: number; lastPage: number; total: number } | null }>().props;
     const sectionPermissions: Record<AdminSection, string[]> = {
         Dashboard: ['dashboard.view'],
         Products: ['products.view'],
+        'Low stock': ['stock.view'],
+        'Almost expiry': ['stock.view'],
         Reports: ['reports.view'],
         'End of day': ['reports.view'],
         Operations: ['discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'reports.view', 'roles.manage', 'settings.manage', 'stock.view', 'sale.sell'],
         Staff: ['staff.manage'],
         Settings: ['settings.manage'],
     };
-    const defaultSection = (['Dashboard', 'Products', 'Reports', 'Operations', 'Staff', 'Settings'] as AdminSection[])
+    const defaultSection = (['Dashboard', 'Products', 'Low stock', 'Almost expiry', 'Reports', 'Operations', 'Staff', 'Settings'] as AdminSection[])
         .find((candidate) => canAccessAny(auth, sectionPermissions[candidate])) ?? 'Dashboard';
     const sectionRoutes: Record<AdminSection, string> = {
         Dashboard: '/admin/dashboard',
         Products: '/admin/products',
+        'Low stock': '/admin/low-stock',
+        'Almost expiry': '/admin/almost-expiry',
         Reports: '/admin/reports',
         Operations: '/admin/operations',
         'End of day': '/admin/end-of-day',
@@ -79,9 +91,7 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
     const [sales, setSales] = useState<Sale[]>(() =>
         load('pos-sales-history', createSampleSales()),
     );
-    const [inventory, setInventory] = useState<Product[]>(() =>
-        initialProducts ?? load('pos-products', seedProducts),
-    );
+    const [inventory, setInventory] = useState<Product[]>(() => initialProducts ?? seedProducts);
     useEffect(() => {
         if (initialProducts) setInventory(initialProducts);
     }, [initialProducts]);
@@ -135,7 +145,6 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
     );
     const updateInventory = (next: Product[]) => {
         setInventory(next);
-        save('pos-products', next);
     };
     const updateSales = (next: Sale[]) => {
         setSales(next);
@@ -163,10 +172,8 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
         case 'Dashboard':
             page = (
                 <AdminDashboard
-                    sales={itemsToday}
-                    total={grossToday}
-                    transactions={transactionsToday}
-                    lowStock={lowStock}
+                    dashboard={dashboardData ?? { total: grossToday, transactions: transactionsToday, cash: 0, mpesa: 0, hours: Array(8).fill(0) as number[], topProducts: [] }}
+                    lowStock={dashboardData?.lowStock ?? lowStock}
                     onProducts={() => navigateSection('Products')}
                 />
             );
@@ -175,17 +182,25 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
             page = (
                 <AdminProducts
                     products={inventory}
+                    pagination={productsPagination ?? undefined}
                     onSave={updateInventory}
                     notify={notify}
                     initialAdding={initialAddProduct}
                     supplierOptions={supplierOptions}
+                    productCategories={productCategories}
                 />
             );
+            break;
+        case 'Low stock':
+            page = <AdminLowStock products={inventory} pagination={productsPagination ?? undefined} />;
+            break;
+        case 'Almost expiry':
+            page = <AdminAlmostExpiry lots={expiryLots} pagination={expiryPagination ?? undefined} order={expiryOrder} />;
             break;
         case 'Reports':
             page = (
                 <AdminReports
-                    sales={sales}
+                    data={reportsData ?? null}
                     onEndOfDay={() => navigateSection('End of day')}
                 />
             );
@@ -203,6 +218,7 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
                     onSettings={updateSettings}
                     notify={notify}
                     shifts={shifts}
+                    mpesaSales={mpesaSales}
                     initialTab={initialOperationsTab}
                 />
             );

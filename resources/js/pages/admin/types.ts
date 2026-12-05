@@ -3,6 +3,8 @@ import type { Role } from '../../types/types';
 export type AdminSection =
     | 'Dashboard'
     | 'Products'
+    | 'Low stock'
+    | 'Almost expiry'
     | 'Reports'
     | 'Operations'
     | 'End of day'

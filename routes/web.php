@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\SetupController;
 use App\Http\Controllers\SalesController;
@@ -43,15 +44,19 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/notifications', [NotificationController::class, 'index'])->middleware('permission:stock.view')->name('notifications.index');
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->middleware('permission:stock.view')->name('notifications.read');
     Route::get('/products', [ProductController::class, 'index'])->middleware('permission:products.view')->name('products.index');
+    Route::get('/products/changes', [ProductController::class, 'changes'])->middleware('permission:sale.sell')->name('products.changes');
+    Route::post('/products/import', [ProductController::class, 'import'])->middleware('permission:products.create')->name('products.import');
     Route::post('/products', [ProductController::class, 'store'])->middleware('permission:products.create')->name('products.store');
     Route::put('/products/{product}', [ProductController::class, 'update'])->middleware('permission:products.edit')->name('products.update');
     Route::post('/products/{product}/deactivate', [ProductController::class, 'deactivate'])->middleware('permission:products.edit')->name('products.deactivate');
     Route::post('/admin/staff', [StaffController::class, 'store'])->middleware('permission:staff.manage')->name('staff.store');
+    Route::post('/categories', [CategoryController::class, 'store'])->middleware('permission:products.create')->name('categories.store');
     Route::put('/admin/staff/{user}', [StaffController::class, 'update'])->middleware('permission:staff.manage')->name('staff.update');
     Route::post('/suppliers', [SupplierController::class, 'store'])->middleware('permission:suppliers.manage')->name('suppliers.store');
     Route::put('/admin/settings', [AdminController::class, 'updateSettings'])->middleware('permission:settings.manage')->name('admin.settings.update');
 });
 
 
+Route::get('/admin/reports/export', [AdminController::class, 'exportReport'])->name('admin.reports.export')->middleware(['auth', 'active', 'permission:reports.view']);
 Route::get('/admin/{section?}/{tab?}', [AdminController::class, 'index'])->name('admin')->middleware(['auth', 'active', 'permission:dashboard.view|products.view|reports.view|staff.manage|settings.manage|discount.approve|sales.view_all|sales.void|sales.refund|suppliers.manage|activity.view|roles.manage|stock.view']);
 Route::inertia('/owner', 'admin/OwnerPage')->name('owner')->middleware(['auth', 'permission:settings.manage']);

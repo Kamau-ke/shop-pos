@@ -1,58 +1,17 @@
-import type { Product, Sale } from '../../types/types';
 import { money } from '../../data/products';
 import AdminTitle from '../../components/admin/AdminTitle';
 
 export default function AdminDashboard({
-    sales,
-    total,
-    transactions,
+    dashboard,
     lowStock,
     onProducts,
 }: {
-    sales: Sale[];
-    total: number;
-    transactions: number;
-    lowStock: Product[];
+    dashboard: { total: number; transactions: number; cash: number; mpesa: number; hours: number[]; topProducts: { name: string; quantity: number }[] };
+    lowStock: { id: number; name: string; stock: number }[];
     onProducts: () => void;
 }) {
-    const cash = sales
-        .filter((sale) => sale.status === 'completed')
-        .flatMap((sale) => sale.payments)
-        .filter((payment) => payment.method === 'cash')
-        .reduce((sum, payment) => sum + payment.amount, 0);
-    const mpesa = sales
-        .filter((sale) => sale.status === 'completed')
-        .flatMap((sale) => sale.payments)
-        .filter((payment) => payment.method === 'mpesa')
-        .reduce((sum, payment) => sum + payment.amount, 0);
-    const hours = Array.from({ length: 8 }, (_, index) => ({
-        hour: `${String(index + 9).padStart(2, '0')}:00`,
-        amount: 0,
-    }));
-    sales
-        .filter((sale) => sale.status === 'completed')
-        .forEach((sale) => {
-            const index = Math.max(
-                0,
-                Math.min(7, new Date(sale.createdAt).getHours() - 9),
-            );
-            hours[index].amount += sale.total;
-        });
+    const hours = dashboard.hours.map((amount, index) => ({ hour: `${String(index + 9).padStart(2, '0')}:00`, amount }));
     const max = Math.max(...hours.map((item) => item.amount), 1);
-    const productTotals = new Map<string, number>();
-    sales
-        .filter((sale) => sale.status === 'completed')
-        .forEach((sale) =>
-            sale.items.forEach((item) =>
-                productTotals.set(
-                    item.name,
-                    (productTotals.get(item.name) ?? 0) + item.quantity,
-                ),
-            ),
-        );
-    const topProducts = [...productTotals.entries()]
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3);
     return (
         <>
             <AdminTitle
@@ -64,10 +23,10 @@ export default function AdminDashboard({
                 }
             />
             <div className="admin-stat-grid">
-                <Stat label="Sales today" value={money(total)} />
-                <Stat label="Transactions" value={String(transactions)} />
-                <Stat label="Cash" value={money(cash)} />
-                <Stat label="M-Pesa" value={money(mpesa)} />
+                <Stat label="Sales today" value={money(dashboard.total)} />
+                <Stat label="Transactions" value={String(dashboard.transactions)} />
+                <Stat label="Cash" value={money(dashboard.cash)} />
+                <Stat label="M-Pesa" value={money(dashboard.mpesa)} />
             </div>
             <div className="admin-dashboard-grid">
                 <section className="admin-card">
@@ -107,13 +66,13 @@ export default function AdminDashboard({
             </div>
             <section className="admin-card admin-top-products">
                 <h2>Top products today</h2>
-                {topProducts.map(([name, quantity]) => (
+                {dashboard.topProducts.map(({ name, quantity }) => (
                     <div className="admin-data-row" key={name}>
                         <span>{name}</span>
                         <strong>{quantity} sold</strong>
                     </div>
                 ))}
-                {topProducts.length === 0 && (
+                {dashboard.topProducts.length === 0 && (
                     <p className="admin-muted">No completed sales yet.</p>
                 )}
             </section>

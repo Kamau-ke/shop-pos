@@ -5,7 +5,8 @@ export type StockReason = 'sale' | 'restock' | 'adjustment' | 'void';
 export interface Shop { id: number; name: string; address?: string; phone?: string; receiptFooter?: string; currency: string }
 export interface User { id: number; shopId: number; name: string; phone?: string; role: Role; active: boolean }
 export interface Category { id: number; shopId: number; name: string }
-export interface Product { id: number; shopId: number; categoryId: number | null; categoryName?: string | null; name: string; unitType?: 'piece' | 'kg' | 'g' | 'litre' | 'ml'; unitQuantity?: number; sku?: string; barcode?: string; buyingPrice: number; sellingPrice: number; stock: number; reorderLevel: number; active: boolean; supplier?: string; vatCategory?: 'standard' | 'zero-rated' | 'exempt'; trackExpiry?: boolean; expiryDate?: string }
+export interface Product { id: number; shopId: number; categoryId: number | null; categoryName?: string | null; name: string; unitType?: 'piece' | 'kg' | 'g' | 'litre' | 'ml'; unitQuantity?: number; sku?: string; barcode?: string; buyingPrice?: number; sellingPrice: number; stock: number; reorderLevel: number; active: boolean; supplier?: string; vatCategory?: 'standard' | 'zero-rated' | 'exempt'; trackExpiry?: boolean; expiryDate?: string }
+export interface ExpiryLot { id: number; expiryDate: string; daysRemaining: number; quantityRemaining: number; product: Product }
 export interface CartItem { productId: number; name: string; unitType?: Product['unitType']; unitQuantity?: number; unitPrice: number; quantity: number }
 export interface SaleItem { id: number; saleId: number; productId: number; name: string; unitType?: Product['unitType']; unitQuantity?: number; unitPrice: number; quantity: number; lineTotal: number }
 export interface Payment { id: number; saleId: number; method: PaymentMethod; amount: number; reference?: string }

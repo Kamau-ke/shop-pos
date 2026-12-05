@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import {
     BarChart3,
     Boxes,
+    AlertTriangle,
+    CalendarDays,
     ClipboardList,
     LayoutDashboard,
     LogOut,
@@ -37,6 +39,8 @@ const navigation: {
 }[] = [
     { label: 'Dashboard', icon: LayoutDashboard },
     { label: 'Products', icon: Boxes },
+    { label: 'Low stock', icon: AlertTriangle },
+    { label: 'Almost expiry', icon: CalendarDays },
     { label: 'Reports', icon: BarChart3 },
     { label: 'Operations', icon: ClipboardList },
     { label: 'Staff', icon: Users },
@@ -46,6 +50,8 @@ const navigation: {
 const sectionPermissions: Record<Exclude<AdminSection, 'End of day'>, string[]> = {
     Dashboard: ['dashboard.view'],
     Products: ['products.view'],
+    'Low stock': ['stock.view'],
+    'Almost expiry': ['stock.view'],
     Reports: ['reports.view'],
     Operations: ['discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'reports.view', 'roles.manage', 'settings.manage', 'stock.view', 'sale.sell'],
     Staff: ['staff.manage'],

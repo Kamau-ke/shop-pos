@@ -20,7 +20,7 @@ const tabRoutes: Record<Tab, string> = {
   'Setup wizard': 'setup-wizard',
   'Cashier shift': 'cashier-shift',
 };
-type InboxPayment = { id: number; code: string; time: string; name: string; amount: number; status: 'Unclaimed' | 'Matched' | 'Ignored'; sale?: string };
+type MpesaSale = { id: number; receiptNo: string; createdAt: string | null; items: { name: string; quantity: number }[]; mpesaAmount: number };
 type DiscountRequest = { id: number; cashier: string; sale: string; total: number; amount: number; reason: string; status: 'Pending' | 'Approved' | 'Rejected' };
 type Supplier = { id: number; name: string; phone: string | null; email: string | null; products: number; addedBy: string };
 type Activity = { id: number; time: string; user: string; role: string; action: string; details: string };
@@ -31,13 +31,6 @@ const load = <T,>(key: string, fallback: T): T => {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; }
 };
 const store = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* keep the current session state */ } };
-const seedInbox: InboxPayment[] = [
-  { id: 1, code: 'QXY7K2L9PA', time: '12:10', name: 'JOHN D.', amount: 540, status: 'Unclaimed' },
-  { id: 2, code: 'QXY7K1H2MM', time: '12:04', name: 'MARY W.', amount: 150, status: 'Matched', sale: '#0062' },
-  { id: 3, code: 'QXY7J8D0TT', time: '11:40', name: 'Unclaimed payment', amount: 1200, status: 'Unclaimed' },
-  { id: 4, code: 'QXY7J6A0XY', time: '11:20', name: 'Unclaimed payment', amount: 10, status: 'Unclaimed' },
-  { id: 5, code: 'QXY7J0K4BB', time: '10:55', name: 'Matched payment', amount: 8750, status: 'Matched', sale: '#0060' },
-];
 const seedDiscounts: DiscountRequest[] = [
   { id: 64, cashier: 'Alex Kimani', sale: '#0064', total: 540, amount: 50, reason: 'Regular customer', status: 'Pending' },
 ];
@@ -57,10 +50,10 @@ const seedRoles: RoleProfile[] = [
 ];
 
 export type AdminOperationsProps = {
-  products: Product[]; onProducts: (products: Product[]) => void; onGoProducts: () => void; onGoStaff: () => void; sales: Sale[]; onSales: (sales: Sale[]) => void; settings: SettingsData; onSettings: (settings: SettingsData) => void; notify: (message: string) => void; shifts: ShiftRecord[];
+  products: Product[]; onProducts: (products: Product[]) => void; onGoProducts: () => void; onGoStaff: () => void; sales: Sale[]; onSales: (sales: Sale[]) => void; settings: SettingsData; onSettings: (settings: SettingsData) => void; notify: (message: string) => void; shifts: ShiftRecord[]; mpesaSales: MpesaSale[];
 };
 
-export default function AdminOperations({ products, onProducts, onGoProducts, onGoStaff, sales, onSales, settings, onSettings, notify, shifts, initialTab = 'M-Pesa payments' }: AdminOperationsProps & { initialTab?: OperationsTab }) {
+export default function AdminOperations({ products, onProducts, onGoProducts, onGoStaff, sales, onSales, settings, onSettings, notify, shifts, mpesaSales, initialTab = 'M-Pesa payments' }: AdminOperationsProps & { initialTab?: OperationsTab }) {
   const { auth } = usePage<{ auth?: { isAdmin?: boolean; permissions?: string[] } }>().props;
   const tabPermissions: Record<Tab, string[]> = {
     'M-Pesa payments': ['sales.view_all'],
@@ -83,7 +76,7 @@ export default function AdminOperations({ products, onProducts, onGoProducts, on
     <nav className="admin-ops-tabs" aria-label="Operations">
       {tabs.map(item => <button key={item} className={activeTab === item ? 'active' : ''} onClick={() => router.get(`/admin/operations/${tabRoutes[item]}`, {}, { preserveScroll: true })}>{item}</button>)}
     </nav>
-    {activeTab === 'M-Pesa payments' && <MpesaInbox sales={sales} />}
+    {activeTab === 'M-Pesa payments' && <MpesaInbox sales={mpesaSales} />}
     {activeTab === 'Discount approvals' && <DiscountApprovals />}
     {activeTab === 'Sale detail' && <SaleDetail sales={sales} products={products} onProducts={onProducts} onSales={onSales} notify={notify} />}
     {activeTab === 'Suppliers' && <Suppliers />}
@@ -95,30 +88,12 @@ export default function AdminOperations({ products, onProducts, onGoProducts, on
   </>;
 }
 
-function MpesaInbox({ sales }: { sales: Sale[] }) {
-  const [rows, setRows] = useState<InboxPayment[]>(() => load('pos-mpesa-inbox', seedInbox));
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('All');
-  const [formOpen, setFormOpen] = useState(false);
-  const [newPayment, setNewPayment] = useState({ code: '', name: '', amount: '' });
-  const visible = rows.filter(row => (status === 'All' || row.status === status) && `${row.code} ${row.name}`.toLowerCase().includes(query.toLowerCase()));
-  const total = rows.reduce((sum, row) => sum + row.amount, 0);
-  const matched = rows.filter(row => row.status === 'Matched').reduce((sum, row) => sum + row.amount, 0);
-  const update = (next: InboxPayment[]) => { setRows(next); store('pos-mpesa-inbox', next); };
-  const add = (event: FormEvent) => {
-    event.preventDefault();
-    const amount = Number(newPayment.amount);
-    if (!newPayment.code.trim() || amount <= 0) return;
-    update([{ id: Date.now(), code: newPayment.code.trim().toUpperCase(), name: newPayment.name.trim() || 'Manual entry', amount, time: new Date().toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: false }), status: 'Unclaimed' }, ...rows]);
-    setNewPayment({ code: '', name: '', amount: '' }); setFormOpen(false);
-  };
+function MpesaInbox({ sales }: { sales: MpesaSale[] }) {
+  const total = sales.reduce((sum, sale) => sum + sale.mpesaAmount, 0);
   return <>
-    <AdminTitle title="M-Pesa payments" right={<button className="admin-primary" onClick={() => setFormOpen(value => !value)}>Add payment manually</button>} />
-    <div className="admin-stat-grid"><Stat label="Received today" value={money(total)} /><Stat label="Matched to sales" value={money(matched)} /><Stat label="Unclaimed" value={`${rows.filter(row => row.status === 'Unclaimed').length} · ${money(total - matched)}`} /></div>
-    {formOpen && <form className="admin-card ops-form-row" onSubmit={add}><label>Transaction code<input className="admin-input" value={newPayment.code} onChange={event => setNewPayment({ ...newPayment, code: event.target.value })} required /></label><label>Name<input className="admin-input" value={newPayment.name} onChange={event => setNewPayment({ ...newPayment, name: event.target.value })} /></label><label>Amount (KES)<input className="admin-input" type="number" min="1" value={newPayment.amount} onChange={event => setNewPayment({ ...newPayment, amount: event.target.value })} required /></label><button className="admin-primary">Save payment</button></form>}
-    <div className="admin-toolbar ops-toolbar"><div className="ops-tab-group">{['All', 'Unclaimed', 'Matched', 'Ignored'].map(item => <button key={item} className={`admin-outline ${status === item ? 'selected' : ''}`} onClick={() => setStatus(item)}>{item}</button>)}</div><input className="admin-input" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search payments" /></div>
-    <section className="admin-card admin-table-card ops-table-wrap"><table className="admin-table"><thead><tr><th>Receipt</th><th>Time</th><th>Name</th><th>Amount</th><th>Status</th><th>Sale</th><th>Actions</th></tr></thead><tbody>{visible.map(row => <tr key={row.id}><td>{row.code}</td><td>{row.time}</td><td>{row.name}</td><td>{money(row.amount)}</td><td><span className={`ops-status ${row.status.toLowerCase()}`}>{row.status}</span></td><td>{row.sale || '—'}</td><td>{row.status === 'Unclaimed' && <span className="ops-row-actions"><select className="admin-input" aria-label={`Choose sale for ${row.code}`} defaultValue="" onChange={event => { if (!event.target.value) return; update(rows.map(item => item.id === row.id ? { ...item, status: 'Matched', sale: event.target.value } : item)); }}><option value="">Attach to sale</option>{sales.map(sale => <option key={sale.id} value={sale.receiptNo}>{sale.receiptNo}</option>)}</select><button className="admin-link" onClick={() => update(rows.map(item => item.id === row.id ? { ...item, status: 'Ignored' } : item))}>Ignore</button></span>}</td></tr>)}</tbody></table>{visible.length === 0 && <p className="admin-muted">No payments match these filters.</p>}</section>
-    <p className="ops-note">Payments arrive from Safaricom automatically. Unclaimed payments stay here until a manager attaches or ignores them.</p>
+    <AdminTitle title="M-Pesa payments" />
+    <div className="admin-stat-grid"><Stat label="Sales with M-Pesa" value={String(sales.length)} /><Stat label="M-Pesa received" value={money(total)} /></div>
+    <section className="admin-card admin-table-card ops-table-wrap"><table className="admin-table"><thead><tr><th>Sale</th><th>Time</th><th>Items sold</th><th>M-Pesa amount</th></tr></thead><tbody>{sales.map(sale => <tr key={sale.id}><td>{sale.receiptNo}</td><td>{sale.createdAt ? new Date(sale.createdAt).toLocaleString('en-KE') : '—'}</td><td>{sale.items.map(item => `${item.name} × ${item.quantity}`).join(', ') || '—'}</td><td>{money(sale.mpesaAmount)}</td></tr>)}</tbody></table>{sales.length === 0 && <p className="admin-muted">No completed sales paid with M-Pesa yet.</p>}</section>
   </>;
 }
 

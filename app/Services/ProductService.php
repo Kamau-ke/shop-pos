@@ -14,6 +14,7 @@ class ProductService
         private readonly ActivityLogger $activityLogger,
         private readonly StockService $stockService,
         private readonly NotificationService $notificationService,
+        private readonly DashboardCache $dashboardCache,
     ) {}
 
     public function create(User $user, array $data): Product
@@ -44,11 +45,17 @@ class ProductService
                     'note' => 'Opening stock for newly created product',
                 ]);
             }
-            $this->notificationService->checkLowStock($product->refresh());
-            $this->notificationService->checkExpiringSoon(30, $user->shop_id, $product->id);
-            $this->activityLogger->log($user, 'product.created', $product, null, $product->only(['name', 'sku', 'barcode', 'selling_price']));
+            $this->dashboardCache->invalidateAfterCommit((int) $user->shop_id);
+            $product = $product->refresh()->load(['category', 'supplier']);
+            app()->terminating(function () use ($user, $product): void {
+                $fresh = Product::query()->find($product->id);
+                if (! $fresh) return;
+                $this->notificationService->checkLowStock($fresh);
+                $this->notificationService->checkExpiringSoon(30, $user->shop_id, $fresh->id);
+                $this->activityLogger->log($user, 'product.created', $fresh, null, $fresh->only(['name', 'sku', 'barcode', 'selling_price']));
+            });
 
-            return $product->refresh()->load(['category', 'supplier']);
+            return $product;
         });
     }
 
@@ -70,10 +77,17 @@ class ProductService
             unset($data['category_name'], $data['supplier_name']);
             if (($data['vat_category'] ?? null) === 'zero-rated') $data['vat_category'] = 'zero';
             $product->update($data);
-            $this->notificationService->checkLowStock($product->refresh());
-            $this->activityLogger->log($user, 'product.updated', $product, $before, $product->fresh()->only(array_keys($before)));
+            $this->dashboardCache->invalidateAfterCommit((int) $user->shop_id);
+            $product = $product->refresh();
+            $after = $product->only(array_keys($before));
+            app()->terminating(function () use ($user, $product, $before, $after): void {
+                $fresh = Product::query()->find($product->id);
+                if (! $fresh) return;
+                $this->notificationService->checkLowStock($fresh);
+                $this->activityLogger->log($user, 'product.updated', $fresh, $before, $after);
+            });
 
-            return $product->refresh();
+            return $product;
         });
     }
 
@@ -82,9 +96,11 @@ class ProductService
         return DB::transaction(function () use ($product, $user) {
             $before = ['active' => $product->active];
             $product->update(['active' => false]);
-            $this->activityLogger->log($user, 'product.deactivated', $product, $before, ['active' => false]);
+            $this->dashboardCache->invalidateAfterCommit((int) $user->shop_id);
+            $product = $product->refresh();
+            app()->terminating(fn () => $this->activityLogger->log($user, 'product.deactivated', $product, $before, ['active' => false]));
 
-            return $product->refresh();
+            return $product;
         });
     }
 }

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import type { KeyboardEvent } from 'react';
-import type { CartItem, PaymentMethod, Product, Sale } from '../../types';
+import type { CartItem, ExpiryLot, PaymentMethod, Product, Sale } from '../../types';
 import { categoryMap, money, products as seedProducts } from '../../data/products';
-import TopBar from '../../components/TopBar';
+import CashierLayout from '../../components/CashierLayout';
 import ProductPanel from '../../components/ProductPanel';
 import CartPanel from '../../components/CartPanel';
 import PaymentModal from '../../components/PaymentModal';
@@ -14,26 +14,32 @@ import AdminPage from '../admin/AdminPage';
 import type { StaffMember } from '../admin/types';
 import { canAccess, canAccessAny } from '../../lib/permissions';
 
-interface SalePageProps { onLogout: () => void; onComplete: (sale: Sale) => void; initialProducts?: Product[]; initialStaff?: StaffMember[] }
+interface SalePageProps { onLogout: () => void; onComplete: (sale: Sale) => void; initialProducts?: Product[]; initialProductsAsOf?: string; initialCategories?: string[]; initialExpiryLots?: ExpiryLot[]; initialStaff?: StaffMember[] }
 
 const localDateKey = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
-export default function SalePage({ onLogout, onComplete, initialProducts, initialStaff }: SalePageProps) {
+export default function SalePage({ onLogout, onComplete, initialProducts, initialProductsAsOf, initialCategories, initialExpiryLots = [], initialStaff }: SalePageProps) {
   type ShiftRecord = { id: number; openedAt: string | null; openingCash: number; closedAt: string | null; countedCash: number | null; expectedCash: number; open: boolean };
   const { auth, currentShift, shiftHistory = [] } = usePage<{ auth?: { user?: { id?: number; role?: string }; isAdmin?: boolean; permissions?: string[] }; currentShift?: ShiftRecord | null; shiftHistory?: ShiftRecord[] }>().props;
   const canHold = canAccess(auth, 'sale.hold');
   const canRequestDiscount = canAccess(auth, 'discount.request');
   const canOpenAdmin = auth?.user?.role?.toLowerCase() !== 'cashier' && canAccessAny(auth, ['dashboard.view', 'products.view', 'reports.view', 'staff.manage', 'settings.manage', 'discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'roles.manage', 'stock.view']);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [productsAsOf, setProductsAsOf] = useState(initialProductsAsOf ?? new Date(0).toISOString());
   const [inventory, setInventory] = useState<Product[]>(() => {
     if (initialProducts) return initialProducts;
-    try { const saved = localStorage.getItem('pos-products'); return saved ? JSON.parse(saved) as Product[] : seedProducts; } catch { return seedProducts; }
+    return seedProducts;
   });
+  const inventoryRef = useRef(inventory);
   const [category, setCategory] = useState('All');
+  const [catalogView, setCatalogView] = useState<'sale' | 'available' | 'low-stock' | 'almost-expiry'>('sale');
+  const categoryNames = useMemo(() => initialCategories?.length ? ['All', ...initialCategories] : ['All', 'Drinks', 'Snacks', 'Household', 'Bakery'], [initialCategories]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const cartRef = useRef<CartItem[]>(cart);
   const [selected, setSelected] = useState<number | null>(null);
   const [discount, setDiscount] = useState(0);
   const [discountOpen, setDiscountOpen] = useState(false);
@@ -63,9 +69,11 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   const received = Number(tendered) || 0;
   const change = Math.max(0, received - total);
   const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-  const filtered = useMemo(() => inventory.filter(product => product.active && (category === 'All' || product.categoryId === categoryMap[category]) && `${product.name} ${product.sku} ${product.barcode}`.toLowerCase().includes(search.toLowerCase())), [inventory, category, search]);
-  const focusSearch = () => requestAnimationFrame(() => searchRef.current?.focus());
-  const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2200); };
+  const barcodeMap = useMemo(() => new Map(inventory.flatMap(product => product.barcode ? [[product.barcode.toLowerCase(), product] as const] : [])), [inventory]);
+  const skuMap = useMemo(() => new Map(inventory.flatMap(product => product.sku ? [[product.sku.toLowerCase(), product] as const] : [])), [inventory]);
+  const filtered = useMemo(() => inventory.filter(product => product.active && (catalogView !== 'low-stock' || product.stock <= product.reorderLevel) && (category === 'All' || (product.categoryName ? product.categoryName === category : product.categoryId === categoryMap[category])) && `${product.name} ${product.sku ?? ''} ${product.barcode ?? ''}`.toLowerCase().includes(debouncedSearch.toLowerCase())), [inventory, category, debouncedSearch, catalogView]);
+  const focusSearch = useCallback(() => requestAnimationFrame(() => searchRef.current?.focus()), []);
+  const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2200); }, []);
   const openAdmin = () => { if (!canOpenAdmin) return; setShowHeldSales(false); setShowSalesHistory(false); setShowAdmin(true); };
   const handleShiftAction = () => {
     const amountLabel = shiftOpen ? 'Counted cash at close (KES)' : 'Opening cash (KES)';
@@ -98,20 +106,56 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   useEffect(() => {
     if (!initialProducts) return;
     setInventory(initialProducts);
-    try { localStorage.setItem('pos-products', JSON.stringify(initialProducts)); } catch { /* server inventory remains available for this session */ }
+    if (initialProductsAsOf) setProductsAsOf(initialProductsAsOf);
   }, [initialProducts]);
+  useEffect(() => { inventoryRef.current = inventory; }, [inventory]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    const refresh = async () => {
+      try {
+        const response = await fetch(`/products/changes?since=${encodeURIComponent(productsAsOf)}`, { headers: { Accept: 'application/json' } });
+        if (!response.ok) return;
+        const result = await response.json() as { products: Array<{ id: number; name: string; barcode: string | null; selling_price: number; stock: number; active: boolean }>; serverTime: string };
+        const knownIds = new Set(inventoryRef.current.map(product => product.id));
+        if (result.products.some(product => product.active && !knownIds.has(product.id))) {
+          router.reload({ only: ['products', 'productsAsOf'], preserveState: true, preserveScroll: true });
+          return;
+        }
+        setInventory(current => {
+          const changes = new Map(result.products.map(product => [product.id, product]));
+          let modified = false;
+          const next = current.map(product => {
+            const change = changes.get(product.id);
+            if (!change || (product.name === change.name && product.barcode === (change.barcode ?? undefined) && product.sellingPrice === change.selling_price && product.stock === change.stock && product.active === change.active)) return product;
+            modified = true;
+            return { ...product, name: change.name, barcode: change.barcode ?? undefined, sellingPrice: change.selling_price, stock: change.stock, active: change.active };
+          });
+          return modified ? next : current;
+        });
+        setProductsAsOf(result.serverTime);
+      } catch { /* keep the in-memory catalog for offline sales */ }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [productsAsOf]);
 
   useEffect(() => { focusSearch(); }, []);
+  useEffect(() => { cartRef.current = cart; }, [cart]);
   useEffect(() => {
     try { localStorage.setItem(heldStorageKey, JSON.stringify({ date: localDateKey(), sales: heldSales })); } catch { /* held sales remain available until this page closes */ }
   }, [heldSales, heldStorageKey]);
-  const addProduct = (product?: Product) => {
+  const addProduct = useCallback((product?: Product) => {
     if (!product) { notify('No matching product found'); focusSearch(); return; }
-    const quantityInCart = cart.find(item => item.productId === product.id)?.quantity ?? 0;
+    const quantityInCart = cartRef.current.find(item => item.productId === product.id)?.quantity ?? 0;
     if (quantityInCart >= product.stock) { notify(`${product.name} has only ${product.stock} in stock`); focusSearch(); return; }
     setCart(current => { const existing = current.find(item => item.productId === product.id); return existing ? current.map(item => item.productId === product.id ? { ...item, quantity: item.quantity + 1 } : item) : [...current, { productId: product.id, name: product.name, unitType: product.unitType, unitQuantity: product.unitQuantity, unitPrice: product.sellingPrice, quantity: 1 }]; });
     setSelected(product.id); setSearch(''); focusSearch();
-  };
+  }, [inventory, notify, focusSearch]);
   const removeProduct = (id: number) => { setCart(current => current.filter(item => item.productId !== id)); setSelected(null); focusSearch(); };
   const changeQuantity = (id: number, delta: number) => {
     const line = cart.find(item => item.productId === id);
@@ -162,12 +206,24 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
       onFinish: () => setSubmittingSale(false),
     });
   };
-  const handleSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
+  const handleSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter' || !search.trim()) return;
     event.preventDefault();
-    const exact = inventory.find(product => product.active && (product.barcode?.toLowerCase() === search.trim().toLowerCase() || product.sku?.toLowerCase() === search.trim().toLowerCase()));
-    addProduct(exact || filtered[0]);
-  };
+    const code = search.trim().toLowerCase();
+    const exact = barcodeMap.get(code) ?? skuMap.get(code);
+    if (exact?.active) {
+      setCategory('All');
+      setSearch(exact.barcode || exact.sku || exact.name);
+    }
+  }, [search, barcodeMap, skuMap]);
+  const onCategoryChange = useCallback((value: string) => { setCategory(value); focusSearch(); }, [focusSearch]);
+  const onBarcode = useCallback((value: string) => {
+    const code = value.trim().toLowerCase();
+    const product = barcodeMap.get(code) ?? skuMap.get(code);
+    if (product?.active) { setCategory('All'); setSearch(product.barcode || product.sku || product.name); focusSearch(); }
+    else { setCategory('All'); setSearch(value); notify('No product matches this barcode'); focusSearch(); }
+  }, [barcodeMap, skuMap, notify, focusSearch]);
+  const onClearSearch = useCallback(() => { setSearch(''); focusSearch(); }, [focusSearch]);
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'F2') { event.preventDefault(); startPayment(); }
@@ -179,11 +235,18 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [paymentOpen, discountOpen, selected, cart, total, method, tendered, reference, shiftOpen]);
 
-  if (showHeldSales && canHold) return <HeldSalesPage sales={heldSales} onBack={() => setShowHeldSales(false)} onAdmin={openAdmin} onLogout={onLogout} onResume={resumeHeldSale} onDelete={id => setHeldSales(current => current.filter(sale => sale.id !== id))}/>;
-  if (showSalesHistory) return <SalesHistoryPage sales={sales} onBack={() => setShowSalesHistory(false)} onAdmin={openAdmin} onLogout={onLogout}/>;
-  if (showAdmin) return <AdminPage staff={initialStaff} initialProducts={inventory} onBack={() => { try { const saved = localStorage.getItem('pos-products'); if (saved) setInventory(JSON.parse(saved) as Product[]); } catch { /* retain the current inventory */ } refreshSales(); setShowAdmin(false); }} onSalesHistory={() => { refreshSales(); setShowAdmin(false); setShowSalesHistory(true); }} onLogout={onLogout}/>;
-  return <div className="app-shell"><TopBar heldCount={heldSales.length} shiftOpen={shiftOpen} shiftDetails={shiftDetails} onHeldSales={() => setShowHeldSales(true)} onAdmin={openAdmin} onShiftAction={handleShiftAction} onLogout={onLogout}/><main className="sale-layout">
-    <ProductPanel filtered={filtered} category={category} search={search} selected={selected} searchRef={searchRef} onCategory={value => { setCategory(value); focusSearch(); }} onSearch={setSearch} onSearchKey={handleSearchKey} onAdd={addProduct} onClearSearch={() => { setSearch(''); focusSearch(); }} onBarcode={value => { const code = value.trim().toLowerCase(); const product = inventory.find(item => item.active && (item.barcode?.toLowerCase() === code || item.sku?.toLowerCase() === code)); if (product) addProduct(product); else { setSearch(value); notify('No product matches this barcode'); focusSearch(); } }} onScanError={notify}/>
+  const goToSale = () => { setShowHeldSales(false); setShowSalesHistory(false); setCatalogView('sale'); setSearch(''); setCategory('All'); };
+  const goToAvailableProducts = () => { setShowHeldSales(false); setShowSalesHistory(false); setCatalogView('available'); setSearch(''); setCategory('All'); };
+  const goToLowStock = () => { setShowHeldSales(false); setShowSalesHistory(false); setCatalogView('low-stock'); setSearch(''); setCategory('All'); };
+  const goToSalesHistory = () => { setShowHeldSales(false); setShowSalesHistory(true); };
+  const goToHeldSales = () => { setShowSalesHistory(false); setShowHeldSales(true); };
+  const cashierLayoutProps = { heldCount: heldSales.length, shiftOpen, shiftDetails, onSale: goToSale, onAvailableProducts: goToAvailableProducts, onLowStock: goToLowStock, onSalesHistory: goToSalesHistory, onHeldSales: goToHeldSales, onAdmin: openAdmin, onShiftAction: handleShiftAction, onLogout };
+
+  if (showHeldSales && canHold) return <CashierLayout {...cashierLayoutProps} activeView="held" className="cashier-subpage-content"><HeldSalesPage sales={heldSales} onResume={resumeHeldSale} onDelete={id => setHeldSales(current => current.filter(sale => sale.id !== id))}/></CashierLayout>;
+  if (showSalesHistory) return <CashierLayout {...cashierLayoutProps} activeView="history" className="cashier-subpage-content"><SalesHistoryPage sales={sales}/></CashierLayout>;
+  if (showAdmin) return <AdminPage staff={initialStaff} initialProducts={inventory} onBack={() => { refreshSales(); setShowAdmin(false); }} onSalesHistory={() => { refreshSales(); setShowAdmin(false); setShowSalesHistory(true); }} onLogout={onLogout}/>;
+  return <CashierLayout {...cashierLayoutProps} activeView={catalogView === 'almost-expiry' ? 'available' : catalogView} className="cashier-sale-content"><main className="sale-layout">
+    <ProductPanel filtered={filtered} categories={categoryNames} category={category} search={search} selected={selected} view={catalogView} expiryLots={initialExpiryLots} onViewChange={view => { setCatalogView(view); setSearch(''); setCategory('All'); }} searchRef={searchRef} onCategory={onCategoryChange} onSearch={setSearch} onSearchKey={handleSearchKey} onAdd={addProduct} onClearSearch={onClearSearch} onBarcode={onBarcode} onScanError={notify}/>
     <CartPanel cart={cart} selected={selected} subtotal={subtotal} discount={discount} total={total} onSelect={setSelected} onQuantity={changeQuantity} onRemove={removeProduct} onDiscount={() => setDiscountOpen(true)} onHold={holdSale} onClear={clearSale} onPay={startPayment} canRequestDiscount={canRequestDiscount} canHold={canHold}/>
-  </main>{paymentOpen && <PaymentModal total={total} itemCount={itemCount} method={method} tendered={tendered} reference={reference} onMethod={value => { setMethod(value); setTendered(String(total)); }} onTendered={setTendered} onReference={setReference} onClose={() => { if (!submittingSale) setPaymentOpen(false); focusSearch(); }} onConfirm={completePayment} />}{discountOpen && canRequestDiscount && <DiscountModal subtotal={subtotal} currentDiscount={discount} onClose={() => { setDiscountOpen(false); focusSearch(); }} onApply={amount => { setDiscount(amount); setDiscountOpen(false); focusSearch(); }} />}{toast && <div className="toast">{toast}</div>}</div>;
+  </main>{paymentOpen && <PaymentModal total={total} itemCount={itemCount} method={method} tendered={tendered} reference={reference} onMethod={value => { setMethod(value); setTendered(String(total)); }} onTendered={setTendered} onReference={setReference} onClose={() => { if (!submittingSale) setPaymentOpen(false); focusSearch(); }} onConfirm={completePayment} />}{discountOpen && canRequestDiscount && <DiscountModal subtotal={subtotal} currentDiscount={discount} onClose={() => { setDiscountOpen(false); focusSearch(); }} onApply={amount => { setDiscount(amount); setDiscountOpen(false); focusSearch(); }} />}{toast && <div className="toast">{toast}</div>}</CashierLayout>;
 }

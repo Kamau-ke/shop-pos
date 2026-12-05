@@ -15,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 class RefundService
 {
-    public function __construct(private readonly ActivityLogger $activityLogger) {}
+    public function __construct(private readonly ActivityLogger $activityLogger, private readonly DashboardCache $dashboardCache) {}
 
     /** @param array<int, array{sale_item_id: int, quantity: int, restock?: bool}> $items */
     public function refund(Sale $sale, User $user, array $items, string $reason, ?string $method = null): Refund
@@ -94,6 +94,7 @@ class RefundService
             $remainingItems = $sale->items()->get()->contains(fn (SaleItem $item) => (int) $item->refundItems()->sum('quantity') < $item->quantity);
             $sale->update(['status' => $type === 'void' ? SaleStatus::Voided : ($remainingItems ? SaleStatus::PartiallyRefunded : SaleStatus::Refunded)]);
             $this->activityLogger->log($user, $type === 'void' ? 'sale.voided' : 'sale.refunded', $sale, null, ['refund_id' => $refund->id, 'total' => $refund->total]);
+            $this->dashboardCache->invalidateAfterCommit((int) $sale->shop_id);
 
             return $refund->load('items');
         });

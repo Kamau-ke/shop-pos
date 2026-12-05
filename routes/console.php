@@ -12,3 +12,7 @@ Schedule::call(fn () => app(\App\Services\NotificationService::class)->checkExpi
     ->name('check-notification-expiry')
     ->dailyAt('00:15')
     ->withoutOverlapping();
+
+Schedule::command('products:check-stock-cache')
+    ->dailyAt('00:30')
+    ->withoutOverlapping();

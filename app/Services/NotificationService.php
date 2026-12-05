@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class NotificationService
 {
-    public function __construct(private readonly StockService $stockService) {}
+    public function __construct(private readonly StockService $stockService, private readonly DashboardCache $dashboardCache) {}
 
     public function checkLowStock(Product $product): ?Notification
     {
@@ -27,15 +27,19 @@ class NotificationService
     public function checkExpiry(int $daysAhead = 30): int
     {
         $count = 0;
-        DB::transaction(function () use ($daysAhead, &$count): void {
+        $shopIds = [];
+        DB::transaction(function () use ($daysAhead, &$count, &$shopIds): void {
             $today = today();
 
-            Batch::query()->where('quantity_remaining', '>', 0)->whereDate('expiry_date', '<', $today)->orderBy('id')->lockForUpdate()->chunkById(100, function ($batches) use (&$count): void {
+            Batch::query()->where('quantity_remaining', '>', 0)->whereDate('expiry_date', '<', $today)->orderBy('id')->lockForUpdate()->chunkById(100, function ($batches) use (&$count, &$shopIds): void {
                 foreach ($batches as $batch) {
                     $quantity = (int) $batch->quantity_remaining;
                     $batch->update(['quantity_remaining' => 0]);
                     $product = Product::query()->lockForUpdate()->find($batch->product_id);
-                    if ($product) $product->decrement('stock', min($quantity, (int) $product->stock));
+                    if ($product) {
+                        $product->decrement('stock', min($quantity, (int) $product->stock));
+                        $shopIds[(int) $product->shop_id] = true;
+                    }
                     StockMovement::create([
                         'product_id' => $batch->product_id,
                         'batch_id' => $batch->id,
@@ -48,6 +52,8 @@ class NotificationService
             });
 
         });
+
+        foreach (array_keys($shopIds) as $shopId) $this->dashboardCache->invalidateAfterCommit($shopId);
 
         $this->checkExpiringSoon($daysAhead);
 
