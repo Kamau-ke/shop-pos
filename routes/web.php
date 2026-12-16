@@ -11,6 +11,7 @@ use App\Http\Controllers\StockController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\SupplierController;
 use App\Models\User;
@@ -30,6 +31,8 @@ Route::group(['middleware'=>'guest'], function(){
 Route::post('/logout', [LoginController::class, 'logout'])->middleware(['auth', 'active'])->name('logout');
 
 Route::middleware(['auth', 'active'])->group(function () {
+    Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password.update');
     Route::get('/sale', [PosController::class, 'sale'])->middleware('permission:sale.sell')->name('sale');
     Route::post('/sales', [SalesController::class, 'store'])->middleware('permission:sale.sell')->name('sales.store');
     Route::post('/sales/{sale}/void', [SalesController::class, 'void'])->middleware('permission:sales.void')->name('sales.void');

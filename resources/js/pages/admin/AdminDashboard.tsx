@@ -1,17 +1,19 @@
 import { money } from '../../data/products';
 import AdminTitle from '../../components/admin/AdminTitle';
+import { Banknote, ReceiptText, ShoppingCart, Smartphone } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { usePage } from '@inertiajs/react';
 
 export default function AdminDashboard({
     dashboard,
     lowStock,
     onProducts,
 }: {
-    dashboard: { total: number; transactions: number; cash: number; mpesa: number; hours: number[]; topProducts: { name: string; quantity: number }[] };
+    dashboard: { total: number; profit?: number | null; itemsSold: number; transactions: number; cash: number; mpesa: number; topProducts: { name: string; quantity: number }[] };
     lowStock: { id: number; name: string; stock: number }[];
     onProducts: () => void;
 }) {
-    const hours = dashboard.hours.map((amount, index) => ({ hour: `${String(index + 9).padStart(2, '0')}:00`, amount }));
-    const max = Math.max(...hours.map((item) => item.amount), 1);
+    const { auth, shopName } = usePage<{ auth?: { user?: { name?: string } }; shopName?: string }>().props;
     return (
         <>
             <AdminTitle
@@ -22,30 +24,18 @@ export default function AdminDashboard({
                     </span>
                 }
             />
+            <section className="admin-welcome-banner"><span>SHOP OVERVIEW</span><h2>Welcome back, {auth?.user?.name || 'there'}{shopName ? ` to ${shopName}` : ''}</h2><p>Here’s how your business is doing today.</p></section>
             <div className="admin-stat-grid">
-                <Stat label="Sales today" value={money(dashboard.total)} />
-                <Stat label="Transactions" value={String(dashboard.transactions)} />
-                <Stat label="Cash" value={money(dashboard.cash)} />
-                <Stat label="M-Pesa" value={money(dashboard.mpesa)} />
+                <Stat label="Items sold" value={String(dashboard.itemsSold)} icon={ShoppingCart} tone="blue" />
+                <Stat label="Transactions" value={String(dashboard.transactions)} icon={ReceiptText} tone="red" />
+                <Stat label="Cash sales" value={money(dashboard.cash)} icon={Banknote} tone="green" />
+                <Stat label="M-Pesa sales" value={money(dashboard.mpesa)} icon={Smartphone} tone="gold" />
+            </div>
+            <div className="admin-today-summary">
+                <article className="admin-today-tile sale"><span><ShoppingCart size={23} /></span><div><small>TODAY'S SALE</small><strong>{money(dashboard.total)}</strong></div></article>
+                {dashboard.profit !== undefined && dashboard.profit !== null && <article className="admin-today-tile profit"><span><Banknote size={23} /></span><div><small>TODAY'S PROFIT</small><strong>{money(dashboard.profit)}</strong></div></article>}
             </div>
             <div className="admin-dashboard-grid">
-                <section className="admin-card">
-                    <h2>Sales by hour</h2>
-                    <div className="admin-chart">
-                        {hours.map((point) => (
-                            <div className="chart-column" key={point.hour}>
-                                <div
-                                    className="chart-bar"
-                                    style={{
-                                        height: `${Math.max(4, (point.amount / max) * 100)}%`,
-                                    }}
-                                    title={money(point.amount)}
-                                />
-                                <span>{point.hour.slice(0, 2)}</span>
-                            </div>
-                        ))}
-                    </div>
-                </section>
                 <section className="admin-card">
                     <h2>Low stock</h2>
                     {lowStock.slice(0, 4).map((product) => (
@@ -80,11 +70,11 @@ export default function AdminDashboard({
     );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, icon: Icon, tone }: { label: string; value: string; icon: LucideIcon; tone: 'blue' | 'red' | 'green' | 'gold' }) {
     return (
-        <section className="admin-card admin-stat">
-            <span>{label}</span>
-            <strong>{value}</strong>
+        <section className="admin-card admin-stat admin-kpi-card">
+            <span className={`admin-kpi-icon ${tone}`}><Icon size={25} /></span>
+            <div><span>{label}</span><strong>{value}</strong></div>
         </section>
     );
 }

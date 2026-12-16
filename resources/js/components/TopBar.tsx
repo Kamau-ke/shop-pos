@@ -1,8 +1,8 @@
 import { AlertTriangle, Boxes, Clock3, History, LogOut, PauseCircle, Settings2, ShoppingCart, Store } from 'lucide-react';
-import { usePage } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { canAccessAny } from '../lib/permissions';
 
-export type CashierView = 'sale' | 'available' | 'low-stock' | 'held' | 'history';
+export type CashierView = 'sale' | 'available' | 'low-stock' | 'held' | 'history' | 'profile';
 
 interface TopBarProps {
   heldCount: number;
@@ -48,7 +48,7 @@ export default function TopBar({ activeView, onSale, onAvailableProducts, onLowS
 
   return <aside className="cashier-sidebar">
     <div className="cashier-brand"><span className="cashier-brand-icon"><Store size={21} /></span><span><strong>{title}</strong><small>Point of sale</small></span></div>
-    <div className="cashier-user"><span className="cashier-avatar">{initials}</span><span><strong>{cashier}</strong><small>Cashier</small></span></div>
+    <Link className={`cashier-user cashier-user-profile${activeView === 'profile' ? ' active' : ''}`} style={activeView === 'profile' ? { background: '#2c812f', color: '#fff' } : undefined} href="/profile" aria-current={activeView === 'profile' ? 'page' : undefined} aria-label={`View ${cashier}'s profile`}><span className="cashier-avatar">{initials}</span><span><strong>{cashier}</strong><small>{auth?.user?.role || 'Account'}</small></span></Link>
     <nav className="cashier-nav" aria-label="Cashier navigation">
       <button className={activeView === 'sale' ? 'active' : ''} onClick={onSale}><ShoppingCart size={19} /><span>Sales table</span></button>
       <button className={activeView === 'available' ? 'active' : ''} onClick={onAvailableProducts}><Boxes size={19} /><span>Available stock</span></button>

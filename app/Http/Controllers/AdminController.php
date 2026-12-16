@@ -338,8 +338,11 @@ class AdminController extends Controller
             ];
         }
 
+        $dashboardData = $sectionSlug === 'dashboard' && $can('dashboard.view') ? $dashboardCache->forShop((int) $actor->shop_id) : null;
+        if ($dashboardData !== null && ! $can('reports.view')) unset($dashboardData['profit']);
+
         return inertia('admin/AdminPage', [
-            'dashboardData' => $sectionSlug === 'dashboard' && $can('dashboard.view') ? $dashboardCache->forShop((int) $actor->shop_id) : null,
+            'dashboardData' => $dashboardData,
             'staff' => $staff,
             'suppliers' => $suppliers,
             'supplierOptions' => collect($suppliers)->map(fn (array $supplier) => ['name' => $supplier['name']])->values(),

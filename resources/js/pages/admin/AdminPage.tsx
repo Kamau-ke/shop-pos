@@ -60,7 +60,7 @@ const todayKey = (date: Date) =>
     `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: initialStaff = [], supplierOptions = [], productCategories = [], productsPagination, shifts = [], initialProducts, mpesaSales = [], expiryLots = [], expiryPagination = null, expiryOrder = 'shortest', initialSettings, shopName, initialSection = 'Dashboard', initialOperationsTab, initialDarkTheme = false, initialAddProduct = false }: AdminPageProps) {
-    const { shopName: sharedShopName, auth, dashboardData, reportsData } = usePage<{ shopName?: string; auth?: { isAdmin?: boolean; permissions?: string[] }; dashboardData?: { total: number; transactions: number; cash: number; mpesa: number; hours: number[]; topProducts: { name: string; quantity: number }[]; lowStock: { id: number; name: string; stock: number; reorderLevel: number }[] } | null; reportsData?: { rows: { name: string; sales: number; transactions: number }[]; period: 'Today' | '7 days' | '30 days' | 'Custom'; group: 'day' | 'product' | 'cashier'; start: string; end: string; currentPage: number; lastPage: number; total: number } | null }>().props;
+    const { shopName: sharedShopName, auth, dashboardData, reportsData } = usePage<{ shopName?: string; auth?: { isAdmin?: boolean; permissions?: string[] }; dashboardData?: { total: number; profit?: number | null; itemsSold: number; transactions: number; cash: number; mpesa: number; topProducts: { name: string; quantity: number }[]; lowStock: { id: number; name: string; stock: number; reorderLevel: number }[] } | null; reportsData?: { rows: { name: string; sales: number; transactions: number }[]; period: 'Today' | '7 days' | '30 days' | 'Custom'; group: 'day' | 'product' | 'cashier'; start: string; end: string; currentPage: number; lastPage: number; total: number } | null }>().props;
     const sectionPermissions: Record<AdminSection, string[]> = {
         Dashboard: ['dashboard.view'],
         Products: ['products.view'],
@@ -172,7 +172,7 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
         case 'Dashboard':
             page = (
                 <AdminDashboard
-                    dashboard={dashboardData ?? { total: grossToday, transactions: transactionsToday, cash: 0, mpesa: 0, hours: Array(8).fill(0) as number[], topProducts: [] }}
+                    dashboard={dashboardData ?? { total: grossToday, profit: null, itemsSold: 0, transactions: transactionsToday, cash: 0, mpesa: 0, topProducts: [] }}
                     lowStock={dashboardData?.lowStock ?? lowStock}
                     onProducts={() => navigateSection('Products')}
                 />

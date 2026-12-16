@@ -25,15 +25,11 @@ class DashboardCache
                 ->where('sales.shop_id', $shopId)->whereBetween('sales.created_at', [$dayStart, $dayEnd])
                 ->where('sales.status', SaleStatus::Completed->value)->select('payments.method', DB::raw('SUM(payments.amount) as amount'))
                 ->groupBy('payments.method')->pluck('amount', 'method');
-            $hours = array_fill(0, 8, 0.0);
-            $hourExpression = DB::connection()->getDriverName() === 'sqlite'
-                ? "CAST(strftime('%H', created_at) AS INTEGER)"
-                : 'HOUR(created_at)';
-            (clone $salesQuery)->selectRaw("{$hourExpression} as sale_hour, SUM(total) as amount")
-                ->groupByRaw($hourExpression)->get()->each(function ($row) use (&$hours): void {
-                    $index = max(0, min(7, (int) $row->sale_hour - 9));
-                    $hours[$index] += (float) $row->amount;
-                });
+            $salesItemSummary = SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+                ->where('sales.shop_id', $shopId)->whereBetween('sales.created_at', [$dayStart, $dayEnd])
+                ->where('sales.status', SaleStatus::Completed->value)
+                ->selectRaw('COALESCE(SUM(sale_items.line_total - (sale_items.cost_price * sale_items.quantity)), 0) as profit, COALESCE(SUM(sale_items.quantity), 0) as items_sold')
+                ->first();
             $topProducts = SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                 ->where('sales.shop_id', $shopId)->whereBetween('sales.created_at', [$dayStart, $dayEnd])
                 ->where('sales.status', SaleStatus::Completed->value)
@@ -47,8 +43,8 @@ class DashboardCache
                     'reorderLevel' => (int) $product->reorder_level,
                 ])->values();
 
-            return ['total' => $total, 'transactions' => $transactions, 'cash' => (float) ($payments['cash'] ?? 0),
-                'mpesa' => (float) ($payments['mpesa'] ?? 0), 'hours' => $hours, 'topProducts' => $topProducts,
+            return ['total' => $total, 'profit' => (float) $salesItemSummary->profit, 'itemsSold' => (int) $salesItemSummary->items_sold, 'transactions' => $transactions, 'cash' => (float) ($payments['cash'] ?? 0),
+                'mpesa' => (float) ($payments['mpesa'] ?? 0), 'topProducts' => $topProducts,
                 'lowStock' => $lowStock];
         });
     }

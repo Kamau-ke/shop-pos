@@ -26,6 +26,7 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   const { auth, currentShift, shiftHistory = [] } = usePage<{ auth?: { user?: { id?: number; role?: string }; isAdmin?: boolean; permissions?: string[] }; currentShift?: ShiftRecord | null; shiftHistory?: ShiftRecord[] }>().props;
   const canHold = canAccess(auth, 'sale.hold');
   const canRequestDiscount = canAccess(auth, 'discount.request');
+  const requestedView = new URLSearchParams(window.location.search).get('view');
   const canOpenAdmin = auth?.user?.role?.toLowerCase() !== 'cashier' && canAccessAny(auth, ['dashboard.view', 'products.view', 'reports.view', 'staff.manage', 'settings.manage', 'discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'roles.manage', 'stock.view']);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -36,7 +37,7 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   });
   const inventoryRef = useRef(inventory);
   const [category, setCategory] = useState('All');
-  const [catalogView, setCatalogView] = useState<'sale' | 'available' | 'low-stock' | 'almost-expiry'>('sale');
+  const [catalogView, setCatalogView] = useState<'sale' | 'available' | 'low-stock' | 'almost-expiry'>(() => requestedView === 'available' || requestedView === 'low-stock' ? requestedView : 'sale');
   const categoryNames = useMemo(() => initialCategories?.length ? ['All', ...initialCategories] : ['All', 'Drinks', 'Snacks', 'Household', 'Bakery'], [initialCategories]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const cartRef = useRef<CartItem[]>(cart);
@@ -56,8 +57,8 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
       return data.date === localDateKey() ? data.sales : [];
     } catch { return []; }
   });
-  const [showHeldSales, setShowHeldSales] = useState(false);
-  const [showSalesHistory, setShowSalesHistory] = useState(false);
+  const [showHeldSales, setShowHeldSales] = useState(requestedView === 'held');
+  const [showSalesHistory, setShowSalesHistory] = useState(requestedView === 'history');
   const [showAdmin, setShowAdmin] = useState(false);
   const shiftOpen = Boolean(currentShift?.open);
   const [sales, setSales] = useState<Sale[]>(() => { try { const saved = localStorage.getItem('pos-sales-history'); return saved ? JSON.parse(saved) as Sale[] : createSampleSales(); } catch { return createSampleSales(); } });
