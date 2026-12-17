@@ -8,9 +8,10 @@ export default function SetupPage() {
   const { available = true } = usePage<SetupPageProps>().props;
   const { data, setData, post, processing, errors } = useForm<SetupData>({ shop_name: '', name: '', address: '', phone: '', email: '', password: '', password_confirmation: '', terms: false });
   const submit = (event: FormEvent) => { event.preventDefault(); post('/setup'); };
-  if (!available) return <main className="login-page setup-page"><section className="login-card setup-card"><div className="setup-wordmark">POS</div><h1>Setup is complete</h1><p className="muted">An admin account already exists for this installation.</p><a className="primary login-submit setup-link" href="/login">Go to log in</a></section></main>;
-  return <main className="login-page setup-page"><form className="login-card setup-card" onSubmit={submit}>
-    <div className="setup-wordmark">POS</div><h1>Set up your shop</h1><p className="muted">First-time setup. You become the shop admin.</p>
+  if (!available) return <main className="login-page setup-page auth-page"><section className="login-card setup-card"><span className="auth-eyebrow">ACCOUNT SETUP</span><h1>Setup is complete</h1><p className="muted">An admin account already exists for this installation.</p><a className="primary login-submit setup-link" href="/login">Go to log in</a></section></main>;
+  return <main className="login-page setup-page auth-page">
+    <form className="login-card setup-card" onSubmit={submit}>
+    <span className="auth-eyebrow">FIRST-TIME SETUP</span><h1>Set up your shop</h1><p className="muted">Create your shop and admin account.</p>
     <label>Shop name<input value={data.shop_name} onChange={event => setData('shop_name', event.target.value)} required /></label>{errors.shop_name && <p className="form-error" role="alert">{errors.shop_name}</p>}
     <label>Your name<input value={data.name} onChange={event => setData('name', event.target.value)} required /></label>{errors.name && <p className="form-error" role="alert">{errors.name}</p>}
     <label>Phone number<input type="tel" value={data.phone} onChange={event => setData('phone', event.target.value)} required /></label>{errors.phone && <p className="form-error" role="alert">{errors.phone}</p>}

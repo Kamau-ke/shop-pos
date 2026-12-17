@@ -8,6 +8,8 @@ interface PaymentModalProps {
     method: PaymentMethod;
     tendered: string;
     reference: string;
+    customerName: string;
+    onCustomerName: (value: string) => void;
     onMethod: (method: PaymentMethod) => void;
     onTendered: (amount: string) => void;
     onReference: (value: string) => void;
@@ -21,6 +23,8 @@ export default function PaymentModal({
     method,
     tendered,
     reference,
+    customerName,
+    onCustomerName,
     onMethod,
     onTendered,
     onReference,
@@ -49,8 +53,18 @@ export default function PaymentModal({
                         </button>
                     </div>
                     <strong className="mpesa-amount">{money(total)}</strong>
-                    <p className="mpesa-instruction">Ask the customer to pay {money(total)} to Till [TILL NO]. Confirm once the payment arrives on the shop phone.</p>
-                    <button className="primary mpesa-confirm-button" onClick={onConfirm}>Confirm M-Pesa payment</button>
+                    <p className="mpesa-instruction">Ask the customer to pay {money(total)}. Confirm once the payment arrives on the shop phone. You can also type the transaction code from the SMS (optional).</p>
+                    <label className="field-label" htmlFor="mpesa-code">M-Pesa transaction code (optional)</label>
+                    <input
+                        className="reference-input"
+                        id="mpesa-code"
+                        value={reference}
+                        onChange={(event) => onReference(event.target.value.toUpperCase())}
+                        placeholder="e.g. QGH7XYZ123"
+                        maxLength={10}
+                        autoCapitalize="characters"
+                    />
+                    <button className="primary mpesa-confirm-button" disabled={reference.trim() !== '' && !/^[A-Z0-9]{10}$/.test(reference.trim())} onClick={onConfirm}>Confirm M-Pesa payment</button>
                 </section>
             </div>
         );
@@ -147,39 +161,28 @@ export default function PaymentModal({
                         </div>
                     </>
                 ) : method === 'credit' ? (
-                    <div className="credit-note">
-                        <CircleHelp size={17} /> Add this amount to the
-                        customer's credit balance.
-                    </div>
-                ) : (
                     <>
-                        <label className="field-label" htmlFor="reference">
-                            Card slip number
+                        <div className="credit-note">
+                            <CircleHelp size={17} /> Add this amount to the
+                            customer's credit balance.
+                        </div>
+                        <label className="field-label" htmlFor="customer-name">
+                            Customer name
                         </label>
                         <input
                             className="reference-input"
-                            id="reference"
-                            value={reference}
-                            onChange={(event) =>
-                                onReference(event.target.value)
-                            }
-                            placeholder="Enter slip number"
+                            id="customer-name"
+                            value={customerName}
+                            onChange={(event) => onCustomerName(event.target.value)}
+                            placeholder="Who is taking this on credit?"
                             autoFocus
                         />
-                        <p className="input-note">
-                            Enter the transaction reference to complete this
-                            payment.
-                        </p>
                     </>
-                )}
+                ) : null}
                 <div className="modal-summary">
                     <span>
                         {itemCount} items <span>·</span>{' '}
-                        {method === 'cash'
-                            ? 'Cash payment'
-                            : method === 'card'
-                              ? 'Card payment'
-                              : 'Customer credit'}
+                        {method === 'cash' ? 'Cash payment' : 'Customer credit'}
                     </span>
                     <strong>{money(total)}</strong>
                 </div>

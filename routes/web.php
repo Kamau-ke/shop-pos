@@ -55,6 +55,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/admin/staff', [StaffController::class, 'store'])->middleware('permission:staff.manage')->name('staff.store');
     Route::post('/categories', [CategoryController::class, 'store'])->middleware('permission:products.create')->name('categories.store');
     Route::put('/admin/staff/{user}', [StaffController::class, 'update'])->middleware('permission:staff.manage')->name('staff.update');
+    Route::patch('/admin/staff/{user}/pin', [StaffController::class, 'resetPin'])->middleware('permission:staff.manage')->name('staff.pin.reset');
     Route::post('/suppliers', [SupplierController::class, 'store'])->middleware('permission:suppliers.manage')->name('suppliers.store');
     Route::put('/admin/settings', [AdminController::class, 'updateSettings'])->middleware('permission:settings.manage')->name('admin.settings.update');
 });

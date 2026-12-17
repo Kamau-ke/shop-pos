@@ -140,7 +140,7 @@ export default function AdminLayout({
         <div className={`admin-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`} data-theme={dark ? 'dark' : 'light'}>
             <header className="admin-topbar">
                 <div className="admin-topbar-brand"><span className="admin-brandmark">{shopName?.[0]?.toUpperCase() || 'S'}</span><strong>{shopName || 'Your shop'}</strong><button aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'} aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}><Menu size={21} /></button></div>
-                <div className="admin-branch-chip"><i /><Store size={16} /><strong>{shopName || 'Your shop'}</strong><span>Current branch</span></div>
+                <div className="admin-branch-chip"><i role="img" aria-label="Online" title="Online" /><Store size={16} /><strong>{shopName || 'Your shop'}</strong><span>Current branch</span></div>
                 <div className="admin-topbar-actions">
                     {canAccess(auth, 'sale.sell') && <Link className="admin-pos-shortcut" href="/sale"><ShoppingCart size={18} />POS</Link>}
                     {canSeeNotifications && <div className="admin-notification-wrap admin-topbar-notification-wrap">
@@ -189,10 +189,6 @@ export default function AdminLayout({
                     <ShoppingCart size={16} />
                     Back to sale
                 </button>
-                {canSeeHistory && <button className="admin-back admin-history-link" onClick={onSalesHistory}>
-                    <ReceiptText size={16} />
-                    Sales history
-                </button>}
                 <button className="admin-logout" onClick={onLogout}>
                     <LogOut size={16} />
                     Log out

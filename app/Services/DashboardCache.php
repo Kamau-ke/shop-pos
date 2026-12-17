@@ -26,9 +26,10 @@ class DashboardCache
                 ->where('sales.status', SaleStatus::Completed->value)->select('payments.method', DB::raw('SUM(payments.amount) as amount'))
                 ->groupBy('payments.method')->pluck('amount', 'method');
             $salesItemSummary = SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+                ->join('shops', 'shops.id', '=', 'sales.shop_id')
                 ->where('sales.shop_id', $shopId)->whereBetween('sales.created_at', [$dayStart, $dayEnd])
                 ->where('sales.status', SaleStatus::Completed->value)
-                ->selectRaw('COALESCE(SUM(sale_items.line_total - (sale_items.cost_price * sale_items.quantity)), 0) as profit, COALESCE(SUM(sale_items.quantity), 0) as items_sold')
+                ->selectRaw('COALESCE(SUM(sale_items.line_total - (sale_items.cost_price * sale_items.quantity) - (CASE WHEN shops.prices_include_vat = 1 THEN COALESCE(sale_items.vat_amount, 0) ELSE 0 END) - (CASE WHEN sales.subtotal > 0 THEN sales.discount * sale_items.line_total / sales.subtotal ELSE 0 END)), 0) as profit, COALESCE(SUM(sale_items.quantity), 0) as items_sold')
                 ->first();
             $topProducts = SaleItem::query()->join('sales', 'sales.id', '=', 'sale_items.sale_id')
                 ->where('sales.shop_id', $shopId)->whereBetween('sales.created_at', [$dayStart, $dayEnd])

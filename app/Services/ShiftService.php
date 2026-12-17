@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Models\Payment;
+use App\Models\Refund;
+use App\Models\Sale;
 use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -35,8 +38,7 @@ class ShiftService
             if ($shift->cashier_id !== $cashier->id || $shift->closed_at) {
                 throw ValidationException::withMessages(['shift' => 'This shift is not open for the current cashier.']);
             }
-            $cashSales = (float) $shift->sales()->withSum(['payments as cash_paid' => fn ($q) => $q->where('method', 'cash')], 'amount')->get()->sum('cash_paid');
-            $expectedCash = round((float) $shift->opening_cash + $cashSales, 2);
+            $expectedCash = $this->expectedCash($shift);
             $shift->update(['closed_at' => now(), 'counted_cash' => $countedCash, 'expected_cash' => $expectedCash]);
             $this->activityLogger->log($cashier, 'shift.closed', $shift, null, ['counted_cash' => $countedCash, 'expected_cash' => $expectedCash]);
 
@@ -44,10 +46,22 @@ class ShiftService
         });
     }
 
+    /**
+     * What should be in the drawer: opening float + cash taken - cash handed back in refunds.
+     * Voided sales net to zero (their cash payment is offset by the void's refund), so they stay in both sums.
+     */
     public function expectedCash(Shift $shift): float
     {
-        $cashPaid = (float) $shift->sales()->withSum(['payments as cash_paid' => fn ($q) => $q->where('method', 'cash')], 'amount')->get()->sum('cash_paid');
+        $shiftSales = Sale::query()->where('shift_id', $shift->id)->select('id');
+        $cashSaleIds = Payment::query()->where('method', 'cash')->select('sale_id');
 
-        return round((float) $shift->opening_cash + $cashPaid, 2);
+        $cashIn = (float) Payment::query()->where('method', 'cash')->whereIn('sale_id', $shiftSales)->sum('amount');
+        $cashOut = (float) Refund::query()
+            ->whereIn('sale_id', $shiftSales)
+            ->where(fn ($q) => $q->where('method', 'cash')
+                ->orWhere(fn ($original) => $original->whereNull('method')->whereIn('sale_id', $cashSaleIds)))
+            ->sum('total');
+
+        return round((float) $shift->opening_cash + $cashIn - $cashOut, 2);
     }
 }

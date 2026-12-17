@@ -39,6 +39,9 @@ class RefundService
             if ($sale->status === SaleStatus::Voided || $sale->status === SaleStatus::Refunded) {
                 throw ValidationException::withMessages(['sale' => 'This sale cannot be refunded again.']);
             }
+            if ($type === 'void' && $sale->status !== SaleStatus::Completed) {
+                throw ValidationException::withMessages(['sale' => 'Only a sale with no refunds can be voided. Refund the remaining items instead.']);
+            }
             $refund = Refund::create(['sale_id' => $sale->id, 'type' => $type, 'reason' => $reason, 'method' => $method, 'total' => 0, 'created_by' => $user->id]);
             $total = 0.0;
 
@@ -86,12 +89,17 @@ class RefundService
                 }
             }
 
-            $previousRefunds = (float) $sale->refunds()->where('id', '!=', $refund->id)->sum('total');
-            if ($previousRefunds + $total > (float) $sale->total) {
+            $previousRefunds = round((float) $sale->refunds()->where('id', '!=', $refund->id)->sum('total'), 2);
+            $refundable = round((float) $sale->total - $previousRefunds, 2);
+            $total = round($total, 2);
+            // Per-line rounding can leave a few cents of drift; absorb it, but never refund meaningfully more than was paid.
+            if ($total - $refundable > 0.05) {
                 throw ValidationException::withMessages(['items' => 'Refund total cannot be greater than the amount paid for the sale.']);
             }
-            $refund->update(['total' => round($total, 2)]);
             $remainingItems = $sale->items()->get()->contains(fn (SaleItem $item) => (int) $item->refundItems()->sum('quantity') < $item->quantity);
+            // Refunding the last items hands back exactly what is left, so the sale always settles to the cent.
+            $total = $remainingItems ? min($total, $refundable) : $refundable;
+            $refund->update(['total' => $total]);
             $sale->update(['status' => $type === 'void' ? SaleStatus::Voided : ($remainingItems ? SaleStatus::PartiallyRefunded : SaleStatus::Refunded)]);
             $this->activityLogger->log($user, $type === 'void' ? 'sale.voided' : 'sale.refunded', $sale, null, ['refund_id' => $refund->id, 'total' => $refund->total]);
             $this->dashboardCache->invalidateAfterCommit((int) $sale->shop_id);

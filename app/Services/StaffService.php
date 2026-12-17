@@ -96,6 +96,19 @@ class StaffService
         });
     }
 
+    public function resetPin(User $actor, User $staff, string $pin): User
+    {
+        return DB::transaction(function () use ($actor, $staff, $pin) {
+            $hadPin = (bool) $staff->pin;
+            $staff->pin = $pin;
+            $staff->save();
+
+            $this->activityLogger->log($actor, 'staff.pin_reset', $staff, ['pin_set' => $hadPin], ['pin_set' => true]);
+
+            return $staff->refresh();
+        });
+    }
+
     private function syncRole(string $roleValue): Role
     {
         foreach (self::PERMISSION_GROUPS as $group => $codes) {
@@ -106,8 +119,11 @@ class StaffService
 
         $roleName = ucfirst($roleValue);
         $role = Role::firstOrCreate(['name' => $roleName], ['is_system' => true]);
-        $permissionIds = Permission::query()->whereIn('code', self::ROLE_PERMISSIONS[$roleName])->pluck('id');
-        $role->permissions()->sync($permissionIds);
+        // Only seed the defaults when the role is first created; re-syncing here would wipe any
+        // permissions the owner customised every time a staff member is added or edited.
+        if ($role->wasRecentlyCreated) {
+            $role->permissions()->sync(Permission::query()->whereIn('code', self::ROLE_PERMISSIONS[$roleName])->pluck('id'));
+        }
 
         return $role;
     }

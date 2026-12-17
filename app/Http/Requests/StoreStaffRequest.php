@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
+use App\Support\PinUniqueness;
 
 class StoreStaffRequest extends FormRequest
 {
@@ -19,7 +20,7 @@ class StoreStaffRequest extends FormRequest
             'email' => ['nullable', 'required_without:phone', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'required_without:email', 'string', 'max:32', 'unique:users,phone'],
             'role' => ['required', 'in:cashier,supervisor,manager'],
-            'password' => ['required', 'string', 'min:4', 'max:255'],
+            'password' => ['required', 'string', 'min:6', 'max:255'],
         ];
     }
 
@@ -31,8 +32,10 @@ class StoreStaffRequest extends FormRequest
             $credential = (string) $this->input('password');
             if ($this->filled('email') && mb_strlen($credential) < 8) {
                 $validator->errors()->add('password', 'Use at least 8 characters for a password when the account has an email.');
-            } elseif (! $this->filled('email') && ! preg_match('/^\d{4,8}$/', $credential)) {
-                $validator->errors()->add('password', 'Phone-only accounts need a PIN with 4 to 8 digits.');
+            } elseif (! $this->filled('email') && ! preg_match('/^\d{6,8}$/', $credential)) {
+                $validator->errors()->add('password', 'Phone-only accounts need a PIN with 6 to 8 digits.');
+            } elseif (! $this->filled('email') && ! PinUniqueness::isAvailable($credential)) {
+                $validator->errors()->add('password', 'This PIN is already assigned to another user. Choose a unique PIN.');
             }
         }];
     }

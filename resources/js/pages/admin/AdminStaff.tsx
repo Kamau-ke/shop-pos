@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useForm } from '@inertiajs/react';
+import { router, useForm } from '@inertiajs/react';
 import type { Role } from '../../types/types';
 import type { StaffMember } from './types';
 import AdminTitle from '../../components/admin/AdminTitle';
@@ -104,26 +104,19 @@ export default function AdminStaff({
                                                                 `New PIN for ${member.name}`,
                                                                 '',
                                                             );
-                                                        if (
-                                                            pin &&
-                                                            pin.length >= 4
-                                                        ) {
-                                                            onSave(
-                                                                staff.map(
-                                                                    (item) =>
-                                                                        item.id ===
-                                                                        member.id
-                                                                            ? {
-                                                                                  ...item,
-                                                                                  pin,
-                                                                              }
-                                                                            : item,
-                                                                ),
+                                                        if (pin && /^\d{6,8}$/.test(pin)) {
+                                                            router.patch(
+                                                                `/admin/staff/${member.id}/pin`,
+                                                                { pin },
+                                                                {
+                                                                    preserveScroll: true,
+                                                                    onSuccess: () => notify('PIN reset'),
+                                                                    onError: (errors) => notify(String(Object.values(errors)[0] || 'Could not reset PIN')),
+                                                                },
                                                             );
-                                                            notify('PIN reset');
                                                         } else if (pin)
                                                             notify(
-                                                                'PIN must be at least 4 digits',
+                                                                'PIN must contain 6 to 8 digits',
                                                             );
                                                     }}
                                                 >
@@ -207,12 +200,15 @@ export default function AdminStaff({
                         <input
                             className="admin-input"
                             type="password"
-                            inputMode="numeric"
-                            minLength={4}
+                            inputMode={form.data.email ? undefined : 'numeric'}
+                            minLength={form.data.email ? 8 : 6}
+                            maxLength={form.data.email ? 255 : 8}
+                            pattern={form.data.email ? undefined : '\\d{6,8}'}
                             value={form.data.password}
                             onChange={(event) => form.setData('password', event.target.value)}
                             required
                         />
+                        <small>{form.data.email ? 'Email accounts need at least 8 characters.' : 'Phone-only accounts use a 6 to 8 digit PIN.'}</small>
                         {form.errors.password && <small className="form-error">{form.errors.password}</small>}
                     </label>
                     <button className="admin-primary full" disabled={form.processing}>{form.processing ? 'Adding…' : 'Add staff'}</button>

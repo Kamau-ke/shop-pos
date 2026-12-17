@@ -64,6 +64,9 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   const [sales, setSales] = useState<Sale[]>(() => { try { const saved = localStorage.getItem('pos-sales-history'); return saved ? JSON.parse(saved) as Sale[] : createSampleSales(); } catch { return createSampleSales(); } });
   const [toast, setToast] = useState('');
   const [submittingSale, setSubmittingSale] = useState(false);
+  const [customerName, setCustomerName] = useState('');
+  // One key per payment attempt: a retry after a timeout re-sends the same key, so the server returns the first sale instead of creating a duplicate.
+  const idempotencyKeyRef = useRef<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const total = Math.max(0, subtotal - discount);
@@ -175,15 +178,23 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
     notify('Sale held');
   };
   const resumeHeldSale = (sale: HeldSale) => { setCart(sale.items); setDiscount(sale.discount); setHeldSales(current => current.filter(item => item.id !== sale.id)); setShowHeldSales(false); };
-  const startPayment = () => { if (!cart.length) return; if (!shiftOpen) { notify('Open a shift before charging a sale'); return; } setMethod('cash'); setTendered(String(total)); setReference(''); setPaymentOpen(true); };
+  const startPayment = () => { if (!cart.length) return; if (!shiftOpen) { notify('Open a shift before charging a sale'); return; } setMethod('cash'); setTendered(String(total)); setReference(''); setCustomerName(''); idempotencyKeyRef.current = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`; setPaymentOpen(true); };
   const completePayment = () => {
     if (submittingSale) return;
     if (method === 'cash' && received < total) { notify('Amount received is less than the total'); return; }
+    const mpesaCode = reference.trim().toUpperCase();
+    if (method === 'mpesa' && mpesaCode && !/^[A-Z0-9]{10}$/.test(mpesaCode)) { notify('An M-Pesa code has 10 letters and digits, or leave it blank'); return; }
+    if (method === 'credit' && !customerName.trim()) { notify('Enter the customer name for a credit sale'); return; }
     setSubmittingSale(true);
-    const idempotencyKey = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const idempotencyKey = idempotencyKeyRef.current ?? (idempotencyKeyRef.current = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
     router.post('/sales', {
       items: cart.map(item => ({ product_id: item.productId, quantity: item.quantity })),
-      payment: { method, amount: method === 'cash' ? received : total },
+      payment: {
+        method,
+        amount: method === 'cash' ? received : total,
+        reference: method === 'mpesa' && mpesaCode ? mpesaCode : undefined,
+        customer_name: method === 'credit' ? customerName.trim() : undefined,
+      },
       discount,
       idempotency_key: idempotencyKey,
     }, {
@@ -191,6 +202,7 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
       onSuccess: page => {
         const sale = (page.flash as { completedSale?: Sale } | undefined)?.completedSale;
         if (!sale) { notify('Sale was saved, but its receipt could not be loaded.'); return; }
+        idempotencyKeyRef.current = null;
         setPaymentOpen(false);
         setCart([]);
         setDiscount(0);
@@ -234,7 +246,7 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [paymentOpen, discountOpen, selected, cart, total, method, tendered, reference, shiftOpen]);
+  }, [paymentOpen, discountOpen, selected, cart, total, method, tendered, reference, customerName, shiftOpen]);
 
   const goToSale = () => { setShowHeldSales(false); setShowSalesHistory(false); setCatalogView('sale'); setSearch(''); setCategory('All'); };
   const goToAvailableProducts = () => { setShowHeldSales(false); setShowSalesHistory(false); setCatalogView('available'); setSearch(''); setCategory('All'); };
@@ -249,5 +261,5 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   return <CashierLayout {...cashierLayoutProps} activeView={catalogView === 'almost-expiry' ? 'available' : catalogView} className="cashier-sale-content"><main className="sale-layout">
     <ProductPanel filtered={filtered} categories={categoryNames} category={category} search={search} selected={selected} view={catalogView} expiryLots={initialExpiryLots} onViewChange={view => { setCatalogView(view); setSearch(''); setCategory('All'); }} searchRef={searchRef} onCategory={onCategoryChange} onSearch={setSearch} onSearchKey={handleSearchKey} onAdd={addProduct} onClearSearch={onClearSearch} onBarcode={onBarcode} onScanError={notify}/>
     <CartPanel cart={cart} selected={selected} subtotal={subtotal} discount={discount} total={total} onSelect={setSelected} onQuantity={changeQuantity} onRemove={removeProduct} onDiscount={() => setDiscountOpen(true)} onHold={holdSale} onClear={clearSale} onPay={startPayment} canRequestDiscount={canRequestDiscount} canHold={canHold}/>
-  </main>{paymentOpen && <PaymentModal total={total} itemCount={itemCount} method={method} tendered={tendered} reference={reference} onMethod={value => { setMethod(value); setTendered(String(total)); }} onTendered={setTendered} onReference={setReference} onClose={() => { if (!submittingSale) setPaymentOpen(false); focusSearch(); }} onConfirm={completePayment} />}{discountOpen && canRequestDiscount && <DiscountModal subtotal={subtotal} currentDiscount={discount} onClose={() => { setDiscountOpen(false); focusSearch(); }} onApply={amount => { setDiscount(amount); setDiscountOpen(false); focusSearch(); }} />}{toast && <div className="toast">{toast}</div>}</CashierLayout>;
+  </main>{paymentOpen && <PaymentModal total={total} itemCount={itemCount} method={method} tendered={tendered} reference={reference} customerName={customerName} onCustomerName={setCustomerName} onMethod={value => { setMethod(value); setTendered(String(total)); }} onTendered={setTendered} onReference={setReference} onClose={() => { if (!submittingSale) setPaymentOpen(false); focusSearch(); }} onConfirm={completePayment} />}{discountOpen && canRequestDiscount && <DiscountModal subtotal={subtotal} currentDiscount={discount} onClose={() => { setDiscountOpen(false); focusSearch(); }} onApply={amount => { setDiscount(amount); setDiscountOpen(false); focusSearch(); }} />}{toast && <div className="toast">{toast}</div>}</CashierLayout>;
 }

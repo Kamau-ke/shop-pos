@@ -38,7 +38,7 @@ export default function CashierLayout({ children, activeView, className = '', he
   return <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
     <header className="cashier-topbar">
       <div className="cashier-topbar-brand"><span className="cashier-topbar-mark">{title[0]?.toUpperCase() || 'S'}</span><strong>{title}</strong><button aria-label={sidebarCollapsed ? 'Show navigation' : 'Hide navigation'} aria-expanded={!sidebarCollapsed} onClick={toggleSidebar}><Menu size={21} /></button></div>
-      <div className="cashier-branch-chip"><i /><Store size={16} /><strong>{title}</strong><span>Current branch</span></div>
+      <div className="cashier-branch-chip"><i role="img" aria-label="Online" title="Online" /><Store size={16} /><strong>{title}</strong><span>Current branch</span></div>
       <div className="cashier-topbar-actions">
         <Link className="cashier-top-pos" href="/sale"><ShoppingCart size={18} />POS</Link>
         {canAccess(auth, 'stock.view') && <Link className="cashier-top-icon" href="/notifications" aria-label="Notifications"><Bell size={19} /></Link>}

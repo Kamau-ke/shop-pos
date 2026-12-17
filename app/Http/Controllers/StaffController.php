@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreStaffRequest;
+use App\Http\Requests\ResetStaffPinRequest;
 use App\Http\Requests\UpdateStaffRequest;
 use App\Models\User;
 use App\Services\StaffService;
@@ -30,6 +31,16 @@ class StaffController extends Controller
         return $request->expectsJson()
             ? response()->json(['staff' => $member])
             : back()->with('updatedStaff', $member);
+    }
+
+    public function resetPin(ResetStaffPinRequest $request, User $user, StaffService $staff): RedirectResponse|JsonResponse
+    {
+        abort_unless($user->shop_id === $request->user()->shop_id && $user->role !== 'owner', 404);
+        $staff->resetPin($request->user(), $user, $request->validated('pin'));
+
+        return $request->expectsJson()
+            ? response()->json(['message' => 'Staff PIN reset.'])
+            : back()->with('status', 'Staff PIN reset.');
     }
 
     private function toStaffMember(User $user): array
