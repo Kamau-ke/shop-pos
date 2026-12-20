@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\StaffService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class StaffController extends Controller
 {
@@ -41,6 +42,27 @@ class StaffController extends Controller
         return $request->expectsJson()
             ? response()->json(['message' => 'Staff PIN reset.'])
             : back()->with('status', 'Staff PIN reset.');
+    }
+
+    public function setActive(Request $request, User $user, StaffService $staff): RedirectResponse|JsonResponse
+    {
+        abort_unless($user->shop_id === $request->user()->shop_id && $user->role !== 'owner', 404);
+        $data = $request->validate(['active' => ['required', 'boolean']]);
+        $member = $this->toStaffMember($staff->setActive($request->user(), $user, (bool) $data['active']));
+
+        return $request->expectsJson() ? response()->json(['staff' => $member]) : back()->with('updatedStaff', $member);
+    }
+
+    public function resetCredentials(Request $request, User $user, StaffService $staff): RedirectResponse|JsonResponse
+    {
+        abort_unless($user->shop_id === $request->user()->shop_id && $user->role !== 'owner', 404);
+        $data = $request->validate([
+            'password' => ['nullable', 'string', 'min:8', 'max:255', 'required_without:pin', 'prohibits:pin'],
+            'pin' => ['nullable', 'string', 'regex:/^\\d{6,8}$/', 'required_without:password'],
+        ], ['pin.regex' => 'A PIN has 6 to 8 digits.']);
+        $member = $this->toStaffMember($staff->resetCredentials($request->user(), $user, $data['password'] ?? null, $data['pin'] ?? null));
+
+        return $request->expectsJson() ? response()->json(['staff' => $member]) : back()->with('updatedStaff', $member);
     }
 
     private function toStaffMember(User $user): array

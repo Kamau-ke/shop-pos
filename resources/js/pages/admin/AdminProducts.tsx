@@ -1,9 +1,10 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { ScanBarcode, X } from 'lucide-react';
 import type { Product } from '../../types/types';
 import AdminTitle from '../../components/admin/AdminTitle';
+import { CameraScanner } from '../../components/ProductPanel';
 import { categories as defaultCategories } from '../../data/products';
 import { canAccess } from '../../lib/permissions';
 
@@ -38,6 +39,7 @@ export default function AdminProducts({
     const [buyingPrice, setBuyingPrice] = useState('');
     const [supplier, setSupplier] = useState('');
     const [adding, setAdding] = useState(initialAdding);
+    const [scanningBarcode, setScanningBarcode] = useState(false);
     const [editingProduct, setEditingProduct] = useState<ProductEditForm | null>(null);
     const [categoryFormOpen, setCategoryFormOpen] = useState(false);
     const [categoryName, setCategoryName] = useState('');
@@ -474,7 +476,20 @@ export default function AdminProducts({
                             <label>Quantity type<select className="admin-input" value={newProduct.unitType} onChange={event => setNewProduct({ ...newProduct, unitType: event.target.value })}><option value="piece">Piece</option><option value="kg">Kilogram (kg)</option><option value="g">Gram (g)</option><option value="litre">Litre (L)</option><option value="ml">Millilitre (ml)</option></select></label>
                             <label>Amount per product<input className="admin-input" type="number" min="0.001" step="0.001" value={newProduct.unitQuantity} onChange={event => setNewProduct({ ...newProduct, unitQuantity: event.target.value })} required /></label>
                             <label>SKU<input className="admin-input" value={newProduct.sku} onChange={event => setNewProduct({ ...newProduct, sku: event.target.value })} required /><button type="button" className="admin-link" onClick={() => setNewProduct({ ...newProduct, sku: generateSku() })}>Regenerate SKU</button></label>
-                            <label>Barcode (scan)<input className="admin-input" value={newProduct.barcode} onChange={event => setNewProduct({ ...newProduct, barcode: event.target.value })} /></label>
+                            <label>
+                                Barcode
+                                <div className="ops-barcode-control">
+                                    <input
+                                        className="admin-input"
+                                        value={newProduct.barcode}
+                                        onChange={event => setNewProduct({ ...newProduct, barcode: event.target.value })}
+                                        onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }}
+                                        placeholder="Scan or type barcode"
+                                        autoComplete="off"
+                                    />
+                                    <button type="button" className="admin-outline ops-barcode-scan" onClick={() => setScanningBarcode(true)}><ScanBarcode size={17} />Scan</button>
+                                </div>
+                            </label>
                             <label>Category<select className="admin-input" value={newProduct.category} onChange={event => setNewProduct({ ...newProduct, category: event.target.value })}>{categoryOptions.map(item => <option key={item}>{item}</option>)}</select></label>
                             <label>Supplier<select className="admin-input" value={newProduct.supplier} onChange={event => setNewProduct({ ...newProduct, supplier: event.target.value })}><option value="">Choose supplier</option>{supplierOptions.map(option => <option key={option.name}>{option.name}</option>)}</select></label>
                             <div className="ops-form-section-title">Pricing and tax</div>
@@ -491,6 +506,14 @@ export default function AdminProducts({
                     </form>
                 </div>
             )}
+            {scanningBarcode && <CameraScanner
+                onDetected={barcode => {
+                    setNewProduct(current => ({ ...current, barcode }));
+                    setScanningBarcode(false);
+                }}
+                onClose={() => setScanningBarcode(false)}
+                onError={notify}
+            />}
             {editingProduct && (
                 <div className="admin-overlay admin-product-overlay">
                     <form className="admin-card admin-modal admin-product-modal" onSubmit={saveEdit}>

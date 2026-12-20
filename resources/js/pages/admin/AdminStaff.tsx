@@ -1,19 +1,39 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import type { Role } from '../../types/types';
 import type { StaffMember } from './types';
 import AdminTitle from '../../components/admin/AdminTitle';
 
 export default function AdminStaff({
     staff,
-    onSave,
     notify,
 }: {
     staff: StaffMember[];
-    onSave: (staff: StaffMember[]) => void;
     notify: (message: string) => void;
 }) {
+    const roleOptions = usePage<{ roleOptions?: { value: string; label: string }[] }>().props.roleOptions;
+    const roles = roleOptions?.length ? roleOptions : [
+        { value: 'cashier', label: 'Cashier' },
+        { value: 'supervisor', label: 'Supervisor' },
+        { value: 'manager', label: 'Manager' },
+    ];
+    const failed = (errors: Record<string, string>) => notify(Object.values(errors)[0] ?? 'Something went wrong');
+    const setActive = (member: StaffMember) => router.post(`/admin/staff/${member.id}/active`, { active: !member.active }, {
+        preserveScroll: true,
+        onSuccess: () => notify(member.active ? 'Staff deactivated' : 'Staff activated'),
+        onError: failed,
+    });
+    const resetSignIn = (member: StaffMember) => {
+        const usesPassword = Boolean(member.email);
+        const value = window.prompt(usesPassword ? `New password for ${member.name} (at least 8 characters)` : `New PIN for ${member.name} (6 to 8 digits)`, '');
+        if (!value) return;
+        router.post(`/admin/staff/${member.id}/credentials`, usesPassword ? { password: value } : { pin: value }, {
+            preserveScroll: true,
+            onSuccess: () => notify(usesPassword ? 'Password reset' : 'PIN reset'),
+            onError: failed,
+        });
+    };
     const form = useForm({
         name: '',
         email: '',
@@ -96,53 +116,10 @@ export default function AdminStaff({
                                                 >
                                                     Edit
                                                 </button>
-                                                <button
-                                                    className="admin-link"
-                                                    onClick={() => {
-                                                        const pin =
-                                                            window.prompt(
-                                                                `New PIN for ${member.name}`,
-                                                                '',
-                                                            );
-                                                        if (pin && /^\d{6,8}$/.test(pin)) {
-                                                            router.patch(
-                                                                `/admin/staff/${member.id}/pin`,
-                                                                { pin },
-                                                                {
-                                                                    preserveScroll: true,
-                                                                    onSuccess: () => notify('PIN reset'),
-                                                                    onError: (errors) => notify(String(Object.values(errors)[0] || 'Could not reset PIN')),
-                                                                },
-                                                            );
-                                                        } else if (pin)
-                                                            notify(
-                                                                'PIN must contain 6 to 8 digits',
-                                                            );
-                                                    }}
-                                                >
-                                                    Reset PIN
+                                                <button className="admin-link" onClick={() => resetSignIn(member)}>
+                                                    {member.email ? 'Reset password' : 'Reset PIN'}
                                                 </button>
-                                                <button
-                                                    className="admin-link"
-                                                    onClick={() => {
-                                                        onSave(
-                                                            staff.map((item) =>
-                                                                item.id ===
-                                                                member.id
-                                                                    ? {
-                                                                          ...item,
-                                                                          active: !item.active,
-                                                                      }
-                                                                    : item,
-                                                            ),
-                                                        );
-                                                        notify(
-                                                            member.active
-                                                                ? 'Staff deactivated'
-                                                                : 'Staff activated',
-                                                        );
-                                                    }}
-                                                >
+                                                <button className="admin-link" onClick={() => setActive(member)}>
                                                     {member.active
                                                         ? 'Deactivate'
                                                         : 'Activate'}

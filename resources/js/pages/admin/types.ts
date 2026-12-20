@@ -30,4 +30,8 @@ export interface SettingsData {
     blockOutOfStock: boolean;
     allowDiscount: boolean;
     currency: string;
+    vatRegistered?: boolean;
+    vatRate?: number;
+    pricesIncludeVat?: boolean;
+    maxDiscount?: number;
 }

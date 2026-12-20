@@ -6,6 +6,7 @@ import type { SettingsData } from './types';
 import AdminTitle from '../../components/admin/AdminTitle';
 import { money } from '../../data/products';
 import { canAccess, canAccessAny } from '../../lib/permissions';
+import AdminRoles from './AdminRoles';
 
 export type OperationsTab = 'M-Pesa payments' | 'Discount approvals' | 'Sale detail' | 'Suppliers' | 'Activity log' | 'Analytics' | 'Roles' | 'Setup wizard' | 'Cashier shift';
 type Tab = OperationsTab;
@@ -24,7 +25,6 @@ type MpesaSale = { id: number; receiptNo: string; createdAt: string | null; item
 type DiscountRequest = { id: number; cashier: string; sale: string; total: number; amount: number; reason: string; status: 'Pending' | 'Approved' | 'Rejected' };
 type Supplier = { id: number; name: string; phone: string | null; email: string | null; products: number; addedBy: string };
 type Activity = { id: number; time: string; user: string; role: string; action: string; details: string };
-type RoleProfile = { name: string; users: number; permissions: string[]; builtIn?: boolean };
 type ShiftRecord = { id: number; cashier: string; role: string; openedAt: string | null; openingCash: number; closedAt: string | null; countedCash: number | null; expectedCash: number; open: boolean };
 
 const load = <T,>(key: string, fallback: T): T => {
@@ -40,13 +40,6 @@ const seedActivity: Activity[] = [
   { id: 3, time: '11:40', user: 'Sam Manager', role: 'Manager', action: 'Price changed', details: 'Sugar 1kg: 140 to 150' },
   { id: 4, time: '11:15', user: 'Sam Manager', role: 'Manager', action: 'Stock received', details: 'Milk 500ml +30, supplier Nairobi Wholesale' },
   { id: 5, time: '09:00', user: 'Shop Admin', role: 'Admin', action: 'Setting changed', details: 'Credit (tab) payments disabled' },
-];
-const permissionOptions = ['Sale screen', 'Sell', 'Hold sales', 'Request discount', 'Approve discounts', 'Sales history', 'View own sales', 'View all sales', 'Void sale', 'Refund sale', 'View products', 'Add products', 'Edit and delete', 'See buying price', 'View stock levels', 'Receive stock', 'Adjust or write off', 'Manage suppliers', 'View dashboard', 'View reports', 'See profit', 'View activity log', 'Add staff', 'Reset passwords', 'Manage roles', 'Change settings'];
-const seedRoles: RoleProfile[] = [
-  { name: 'Admin', users: 1, permissions: permissionOptions, builtIn: true },
-  { name: 'Manager', users: 2, permissions: ['Sale screen', 'Sell', 'Hold sales', 'Approve discounts', 'Sales history', 'View all sales', 'Void sale', 'Refund sale', 'View products', 'Add products', 'Edit and delete', 'See buying price', 'View stock levels', 'Receive stock', 'Adjust or write off', 'Manage suppliers', 'View dashboard', 'View reports', 'See profit', 'View activity log', 'Add staff', 'Reset passwords', 'Change settings'], builtIn: true },
-  { name: 'Supervisor', users: 1, permissions: ['Sale screen', 'Sell', 'Hold sales', 'Approve discounts', 'Sales history', 'View all sales', 'View products', 'View stock levels', 'Receive stock', 'View dashboard', 'View reports'], builtIn: true },
-  { name: 'Cashier', users: 4, permissions: ['Sale screen', 'Sell', 'Hold sales', 'Request discount', 'Sales history', 'View own sales'], builtIn: true },
 ];
 
 export type AdminOperationsProps = {
@@ -82,7 +75,7 @@ export default function AdminOperations({ products, onProducts, onGoProducts, on
     {activeTab === 'Suppliers' && <Suppliers />}
     {activeTab === 'Activity log' && <ActivityLog />}
     {activeTab === 'Analytics' && <Analytics sales={sales} products={products} />}
-    {activeTab === 'Roles' && <Roles />}
+    {activeTab === 'Roles' && <AdminRoles notify={notify} />}
     {activeTab === 'Setup wizard' && <SetupWizard notify={notify} onProducts={onGoProducts} onStaff={onGoStaff} onTab={(item) => router.get(`/admin/operations/${tabRoutes[item]}`, {}, { preserveScroll: true })} settings={settings} onSettings={onSettings} />}
     {activeTab === 'Cashier shift' && <CashierShift shifts={shifts} />}
   </>;
@@ -209,21 +202,6 @@ function Analytics({ sales, products }: { sales: Sale[]; products: Product[] }) 
     <section className="admin-card ops-finance-chart"><h2>Cash vs M-Pesa vs profit</h2><div className="ops-finance-bars">{[['Cash', cash], ['M-Pesa', mpesa], ['Profit', profit]].map(([label, amount]) => <div className="ops-finance-bar" key={String(label)}><strong>{money(Number(amount))}</strong><i style={{ height: `${Math.max(3, Number(amount) / chartMax * 100)}%` }} /><span>{label}</span></div>)}</div></section>
     <section className="admin-card admin-table-card ops-table-wrap"><h2>Profit by product</h2><table className="admin-table"><thead><tr><th>Product</th><th>Sold</th><th>Revenue</th><th>Cost</th><th>Profit</th></tr></thead><tbody>{[...sold.entries()].map(([name, row]) => <tr key={name}><td>{name}</td><td>{row.qty}</td><td>{money(row.revenue)}</td><td>{money(row.cost)}</td><td>{money(row.revenue - row.cost)}</td></tr>)}</tbody></table>{sold.size === 0 && <p className="admin-muted">Complete a sale to see profit by product.</p>}</section>
     <p className="ops-note">Revenue excludes VAT, and refunds and discounts are subtracted. Profit is visible to the admin.</p>
-  </>;
-}
-
-function Roles() {
-  const [rows, setRows] = useState<RoleProfile[]>(() => load('pos-roles', seedRoles));
-  const [selected, setSelected] = useState('Cashier');
-  const [newRole, setNewRole] = useState('');
-  const current = rows.find(row => row.name === selected) || rows[0];
-  const update = (next: RoleProfile[]) => { setRows(next); store('pos-roles', next); };
-  const toggle = (permission: string) => { if (!current || current.builtIn && current.name === 'Admin') return; update(rows.map(row => row.name !== current.name ? row : { ...row, permissions: row.permissions.includes(permission) ? row.permissions.filter(item => item !== permission) : [...row.permissions, permission] })); };
-  return <>
-    <AdminTitle title="Roles and permissions" />
-    <div className="admin-products-layout ops-roles-layout"><section className="admin-card"><h2>Roles</h2>{rows.map(row => <button className={`ops-role-row ${selected === row.name ? 'active' : ''}`} key={row.name} onClick={() => setSelected(row.name)}><strong>{row.name}</strong><span>{row.builtIn ? row.name === 'Admin' ? 'Built in · full access' : `${row.users} users` : `${row.users} users`}</span></button>)}<form className="ops-create-role" onSubmit={event => { event.preventDefault(); const name = newRole.trim(); if (!name || rows.some(row => row.name.toLowerCase() === name.toLowerCase())) return; update([...rows, { name, users: 0, permissions: [] }]); setSelected(name); setNewRole(''); }}><input className="admin-input" value={newRole} onChange={event => setNewRole(event.target.value)} placeholder="New role name" /><button className="admin-primary">Create role</button></form></section>
-      {current && <section className="admin-card"><div className="ops-role-heading"><h2>{current.name}: pages and actions</h2>{!current.builtIn && <button className="admin-danger" onClick={() => { const next = rows.filter(row => row.name !== current.name); update(next); setSelected(next[0]?.name || ''); }}>Delete role</button>}</div><div className="ops-permissions">{permissionOptions.map(permission => <label key={permission}><input type="checkbox" checked={current.permissions.includes(permission)} disabled={current.name === 'Admin'} onChange={() => toggle(permission)} />{permission}</label>)}</div><p className="ops-note">Tick what this role may open or do. Admin always has full access. A role cannot be given more than the person editing it has.</p><button className="admin-primary" onClick={() => { store('pos-roles', rows); }}>Save role</button></section>}
-    </div>
   </>;
 }
 

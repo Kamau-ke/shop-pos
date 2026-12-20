@@ -41,7 +41,7 @@ export default function ProfilePage({ profile }: { profile: Profile }) {
             <div><span className="profile-eyebrow">ACCOUNT</span><h1>My profile</h1><p>View your account details and change your password.</p></div>
             <div className="profile-page-nav">
                 {profile.canSell && <Link href="/sale" className="admin-outline"><ArrowLeft size={16} />Back to sale</Link>}
-                {profile.canOpenAdmin && <Link href="/admin" className="admin-outline">Admin workspace</Link>}
+                {profile.canOpenAdmin && <Link href="/admin/dashboard" className="admin-outline">Admin workspace</Link>}
             </div>
         </header>
 

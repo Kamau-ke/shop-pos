@@ -15,7 +15,7 @@ class PosController extends Controller
 {
     public function sale(Request $request, ShiftService $shiftService): Response
     {
-        $canViewCosts = $request->user()->role !== 'cashier' && $request->user()->roleRecord?->name !== 'Cashier';
+        $canViewCosts = $request->user()->canViewCosts();
         $productsAsOf = now();
         $productColumns = ['id', 'shop_id', 'category_id', 'name', 'unit_type', 'unit_quantity', 'sku', 'barcode', 'selling_price', 'stock', 'reorder_level', 'active', 'vat_category', 'track_expiry'];
         if ($canViewCosts) $productColumns[] = 'buying_price';

@@ -22,7 +22,12 @@ class UpdateStaffRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'required_without:phone', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staffId)],
             'phone' => ['nullable', 'required_without:email', 'string', 'max:32', Rule::unique('users', 'phone')->ignore($staffId)],
-            'role' => ['required', 'in:cashier,supervisor,manager'],
+            'role' => ['required', 'string', 'max:50', function (string $attribute, mixed $value, \Closure $fail): void {
+                $name = mb_strtolower(trim((string) $value));
+                $known = \App\Models\Role::query()->whereRaw('LOWER(name) = ?', [$name])->where('name', '!=', 'Admin')->exists()
+                    || in_array($name, ['cashier', 'supervisor', 'manager'], true);
+                if (! $known) $fail('Choose one of the roles set up for this shop.');
+            }],
         ];
     }
 }

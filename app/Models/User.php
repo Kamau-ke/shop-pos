@@ -74,6 +74,17 @@ class User extends Authenticatable
 
     public function roleRecord(): BelongsTo { return $this->belongsTo(Role::class, 'role_id'); }
 
+    public function isAdmin(): bool
+    {
+        return $this->role === 'owner' || $this->roleRecord?->name === 'Admin';
+    }
+
+    public function canViewCosts(): bool
+    {
+        return $this->isAdmin()
+            || array_intersect(['products.create', 'products.edit', 'stock.receive', 'stock.adjust', 'reports.view'], $this->permissionCodes()) !== [];
+    }
+
     public function permissionCodes(): array
     {
         return once(fn () => $this->roleRecord?->permissions()->pluck('code')->all() ?? []);

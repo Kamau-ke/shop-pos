@@ -71,6 +71,7 @@ class SetupController extends Controller
                 }
             }
 
+            app(\App\Services\StaffService::class)->ensureDefaultRoles();
             foreach ([['cash', 'Cash'], ['mpesa', 'M-Pesa'], ['credit', 'Credit']] as [$code, $label]) {
                 PaymentMethod::create(['code' => $code, 'label' => $label, 'enabled' => true]);
             }

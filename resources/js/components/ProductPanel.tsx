@@ -15,7 +15,7 @@ interface ProductPanelProps {
 type BarcodeDetectorLike = { detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue: string }>> };
 type BarcodeDetectorConstructor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
-function CameraScanner({ onDetected, onClose, onError }: { onDetected: (value: string) => void; onClose: () => void; onError: (message: string) => void }) {
+export function CameraScanner({ onDetected, onClose, onError }: { onDetected: (value: string) => void; onClose: () => void; onError: (message: string) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const callbacks = useRef({ onDetected, onClose, onError });
   useEffect(() => { callbacks.current = { onDetected, onClose, onError }; }, [onDetected, onClose, onError]);

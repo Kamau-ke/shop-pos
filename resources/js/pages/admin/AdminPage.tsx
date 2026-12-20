@@ -108,6 +108,10 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
             blockOutOfStock: true,
             allowDiscount: false,
             currency: 'KES',
+            vatRegistered: false,
+            vatRate: 16,
+            pricesIncludeVat: true,
+            maxDiscount: 0,
         }),
     );
     useEffect(() => {
@@ -149,10 +153,6 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
     const updateSales = (next: Sale[]) => {
         setSales(next);
         save('pos-sales-history', next);
-    };
-    const updateStaff = (next: StaffMember[]) => {
-        setStaff(next);
-        save('pos-staff', next);
     };
     const updateSettings = (next: SettingsData) => {
         router.put('/admin/settings', next, {
@@ -235,7 +235,6 @@ export default function AdminPage({ onBack, onSalesHistory, onLogout, staff: ini
             page = (
                 <AdminStaff
                     staff={staff}
-                    onSave={updateStaff}
                     notify={notify}
                 />
             );

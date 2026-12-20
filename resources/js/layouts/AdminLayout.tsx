@@ -92,7 +92,12 @@ export default function AdminLayout({
     const [notificationItems, setNotificationItems] = useState<{ title: string; detail: string; id?: number; read?: boolean }[]>([]);
     const [notificationCount, setNotificationCount] = useState(0);
     const [dark, setDark] = useState(() => {
-        try { return localStorage.getItem('pos-admin-theme') === 'dark' || initialDarkTheme; } catch { return initialDarkTheme; }
+        try {
+            const savedTheme = localStorage.getItem('pos-admin-theme');
+            return savedTheme ? savedTheme === 'dark' : initialDarkTheme;
+        } catch {
+            return initialDarkTheme;
+        }
     });
     const toggleTheme = () => setDark((current) => {
         const next = !current;

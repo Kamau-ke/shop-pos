@@ -19,7 +19,12 @@ class StoreStaffRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'required_without:phone', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['nullable', 'required_without:email', 'string', 'max:32', 'unique:users,phone'],
-            'role' => ['required', 'in:cashier,supervisor,manager'],
+            'role' => ['required', 'string', 'max:50', function (string $attribute, mixed $value, \Closure $fail): void {
+                $name = mb_strtolower(trim((string) $value));
+                $known = \App\Models\Role::query()->whereRaw('LOWER(name) = ?', [$name])->where('name', '!=', 'Admin')->exists()
+                    || in_array($name, ['cashier', 'supervisor', 'manager'], true);
+                if (! $known) $fail('Choose one of the roles set up for this shop.');
+            }],
             'password' => ['required', 'string', 'min:6', 'max:255'],
         ];
     }

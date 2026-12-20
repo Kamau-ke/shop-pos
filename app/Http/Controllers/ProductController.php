@@ -78,7 +78,7 @@ class ProductController extends Controller
     {
         $product = $products->create($request->user(), $request->validated());
 
-        $posProduct = $this->toPosProduct($product, $request->user()->role !== 'cashier' && $request->user()->roleRecord?->name !== 'Cashier');
+        $posProduct = $this->toPosProduct($product, $request->user()->canViewCosts());
 
         return $request->expectsJson()
             ? response()->json(['product' => $posProduct], 201)
@@ -91,8 +91,8 @@ class ProductController extends Controller
         $product = $products->update($product, $request->user(), $request->validated());
 
         return $request->expectsJson()
-            ? response()->json(['product' => $this->toPosProduct($product, $request->user()->role !== 'cashier' && $request->user()->roleRecord?->name !== 'Cashier')])
-            : back()->with('updatedProduct', $this->toPosProduct($product, $request->user()->role !== 'cashier' && $request->user()->roleRecord?->name !== 'Cashier'));
+            ? response()->json(['product' => $this->toPosProduct($product, $request->user()->canViewCosts())])
+            : back()->with('updatedProduct', $this->toPosProduct($product, $request->user()->canViewCosts()));
     }
 
     public function deactivate(Request $request, Product $product, ProductService $products): RedirectResponse|JsonResponse

@@ -46,7 +46,7 @@ class AdminController extends Controller
             'setup-wizard' => 'Setup wizard',
             'cashier-shift' => 'Cashier shift',
         ];
-        $isAdmin = $actor->role === 'owner' || $actor->roleRecord?->name === 'Admin';
+        $isAdmin = $actor->isAdmin();
         $permissions = $actor->permissionCodes();
         $can = fn (string $permission): bool => $isAdmin || in_array($permission, $permissions, true);
         $sectionPermissions = [
@@ -164,7 +164,7 @@ class AdminController extends Controller
                 })
                 ->values();
         $productSearch = trim((string) $request->query('search', ''));
-        $canViewCosts = $actor->role !== 'cashier' && $actor->roleRecord?->name !== 'Cashier';
+        $canViewCosts = $actor->canViewCosts();
         $productsPage = null;
         $products = [];
         $productsPagination = null;
@@ -365,6 +365,10 @@ class AdminController extends Controller
                 'blockOutOfStock' => (bool) $shop->block_out_of_stock,
                 'allowDiscount' => (bool) $shop->allow_discount,
                 'currency' => $shop->currency ?? 'KES',
+                'vatRegistered' => (bool) $shop->vat_registered,
+                'vatRate' => (float) $shop->vat_rate,
+                'pricesIncludeVat' => (bool) $shop->prices_include_vat,
+                'maxDiscount' => (float) $shop->max_discount,
             ] : null,
             'initialSection' => $sections[$sectionSlug],
             'initialOperationsTab' => $sectionSlug === 'operations' ? $tabs[$tabSlug] : 'M-Pesa payments',
@@ -429,6 +433,10 @@ class AdminController extends Controller
             'blockOutOfStock' => ['required', 'boolean'],
             'allowDiscount' => ['required', 'boolean'],
             'currency' => ['required', 'string', 'size:3'],
+            'vatRegistered' => ['sometimes', 'boolean'],
+            'vatRate' => ['sometimes', 'numeric', 'min:0', 'max:100'],
+            'pricesIncludeVat' => ['sometimes', 'boolean'],
+            'maxDiscount' => ['sometimes', 'numeric', 'min:0', 'max:100'],
         ]);
 
         $shop = $request->user()->shop;
@@ -443,6 +451,10 @@ class AdminController extends Controller
             'block_out_of_stock' => $data['blockOutOfStock'],
             'allow_discount' => $data['allowDiscount'],
             'currency' => strtoupper($data['currency']),
+            'vat_registered' => $data['vatRegistered'] ?? false,
+            'vat_rate' => $data['vatRate'] ?? 16,
+            'prices_include_vat' => $data['pricesIncludeVat'] ?? true,
+            'max_discount' => $data['maxDiscount'] ?? 0,
         ]);
 
         return back()->with('success', 'Shop settings saved.');

@@ -8,6 +8,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use App\Support\PinUniqueness;
 
 class StaffService
 {
@@ -35,7 +36,7 @@ class StaffService
     public function create(User $creator, array $data): User
     {
         return DB::transaction(function () use ($creator, $data) {
-            $role = $this->syncRole($data['role']);
+            $role = $this->resolveRole($data['role']);
 
             $phoneOnly = empty($data['email']);
             $user = User::create([
@@ -43,7 +44,7 @@ class StaffService
                 'name' => $data['name'],
                 'email' => $data['email'] ?: null,
                 'phone' => $data['phone'] ?: null,
-                'role' => $data['role'],
+                'role' => mb_strtolower($role->name),
                 'role_id' => $role->id,
                 'active' => true,
                 'password' => $phoneOnly ? Str::random(48) : $data['password'],
@@ -75,12 +76,12 @@ class StaffService
                 'role' => $staff->role,
                 'active' => $staff->active,
             ];
-            $role = $this->syncRole($data['role']);
+            $role = $this->resolveRole($data['role']);
             $staff->update([
                 'name' => $data['name'],
                 'email' => $data['email'] ?: null,
                 'phone' => $data['phone'] ?: null,
-                'role' => $data['role'],
+                'role' => mb_strtolower($role->name),
                 'role_id' => $role->id,
             ]);
             $after = [
@@ -98,6 +99,9 @@ class StaffService
 
     public function resetPin(User $actor, User $staff, string $pin): User
     {
+        if (! PinUniqueness::isAvailable($pin, $staff->id)) {
+            throw ValidationException::withMessages(['pin' => 'This PIN is already assigned to another user. Choose a unique PIN.']);
+        }
         return DB::transaction(function () use ($actor, $staff, $pin) {
             $hadPin = (bool) $staff->pin;
             $staff->pin = $pin;
@@ -109,22 +113,89 @@ class StaffService
         });
     }
 
-    private function syncRole(string $roleValue): Role
+    public function ensureDefaultRoles(): void
     {
+        $expectedPermissions = array_sum(array_map('count', self::PERMISSION_GROUPS));
+        if (Permission::query()->count() >= $expectedPermissions
+            && Role::query()->whereIn('name', array_keys(self::ROLE_PERMISSIONS))->count() === count(self::ROLE_PERMISSIONS)) {
+            return;
+        }
+
         foreach (self::PERMISSION_GROUPS as $group => $codes) {
             foreach ($codes as $code) {
                 Permission::firstOrCreate(['code' => $code], ['group' => $group]);
             }
         }
 
-        $roleName = ucfirst($roleValue);
-        $role = Role::firstOrCreate(['name' => $roleName], ['is_system' => true]);
-        // Only seed the defaults when the role is first created; re-syncing here would wipe any
-        // permissions the owner customised every time a staff member is added or edited.
-        if ($role->wasRecentlyCreated) {
-            $role->permissions()->sync(Permission::query()->whereIn('code', self::ROLE_PERMISSIONS[$roleName])->pluck('id'));
+        foreach (self::ROLE_PERMISSIONS as $name => $codes) {
+            $role = Role::firstOrCreate(['name' => $name], ['is_system' => true]);
+            if ($role->wasRecentlyCreated) {
+                $role->permissions()->sync(Permission::query()->whereIn('code', $codes)->pluck('id'));
+            }
+        }
+
+    }
+
+    private function resolveRole(string $value): Role
+    {
+        $this->ensureDefaultRoles();
+        $role = Role::query()->whereRaw('LOWER(name) = ?', [mb_strtolower(trim($value))])->first();
+        if (! $role || $role->name === 'Admin') {
+            throw ValidationException::withMessages(['role' => 'Choose one of the roles set up for this shop.']);
         }
 
         return $role;
+    }
+
+    public function setActive(User $actor, User $staff, bool $active): User
+    {
+        if ($staff->id === $actor->id) {
+            throw ValidationException::withMessages(['active' => 'You cannot change your own account status.']);
+        }
+        if (! $active && $staff->isAdmin()) {
+            $otherAdmins = User::query()->where('shop_id', $staff->shop_id)->where('active', true)->where('id', '!=', $staff->id)->get()->filter(fn (User $user) => $user->isAdmin());
+            if ($otherAdmins->isEmpty()) {
+                throw ValidationException::withMessages(['active' => 'Keep at least one active admin.']);
+            }
+        }
+
+        $before = ['active' => $staff->active];
+        $staff->update(['active' => $active]);
+        if (! $active) $this->endSessions($staff);
+        $this->activityLogger->log($actor, $active ? 'staff.activated' : 'staff.deactivated', $staff, $before, ['active' => $active]);
+
+        return $staff->refresh();
+    }
+
+    public function resetCredentials(User $actor, User $staff, ?string $password, ?string $pin): User
+    {
+        if ($actor->id === $staff->id) {
+            throw ValidationException::withMessages(['password' => 'You cannot reset credentials for your own account here.']);
+        }
+        if (($password === null) === ($pin === null)) {
+            throw ValidationException::withMessages(['password' => 'Set either a new password or a new PIN.']);
+        }
+        if ($pin !== null && ! PinUniqueness::isAvailable($pin, $staff->id)) {
+            throw ValidationException::withMessages(['pin' => 'This PIN is already assigned to another user. Choose a unique PIN.']);
+        }
+
+        if ($password !== null) {
+            $staff->password = $password;
+            $staff->pin = null;
+        } else {
+            $staff->pin = $pin;
+        }
+        $staff->save();
+        $this->endSessions($staff);
+        $this->activityLogger->log($actor, 'staff.credentials_reset', $staff, null, ['type' => $password !== null ? 'password' : 'pin']);
+
+        return $staff->refresh();
+    }
+
+    private function endSessions(User $staff): void
+    {
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $staff->id)->delete();
+        }
     }
 }

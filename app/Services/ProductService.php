@@ -74,7 +74,7 @@ class ProductService
                     ['created_by' => $user->id],
                 )->id;
             }
-            unset($data['category_name'], $data['supplier_name']);
+            unset($data['category_name'], $data['supplier_name'], $data['stock'], $data['expiry_date']);
             if (($data['vat_category'] ?? null) === 'zero-rated') $data['vat_category'] = 'zero';
             $product->update($data);
             $this->dashboardCache->invalidateAfterCommit((int) $user->shop_id);

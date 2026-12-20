@@ -127,6 +127,24 @@ export default function AdminSettings({
                         Allow cashiers to give discounts
                     </label>
                     <label>
+                        Discount cashiers can give without approval (% of sale)
+                        <input className="admin-input currency-input" type="number" min={0} max={100} step="0.5" value={form.maxDiscount ?? 0} onChange={(event) => setForm({ ...form, maxDiscount: Number(event.target.value) })} />
+                    </label>
+                    <label className="admin-checkbox">
+                        <input type="checkbox" checked={form.vatRegistered ?? false} onChange={(event) => setForm({ ...form, vatRegistered: event.target.checked })} />
+                        This shop is VAT registered
+                    </label>
+                    {form.vatRegistered && <>
+                        <label>
+                            VAT rate (%)
+                            <input className="admin-input currency-input" type="number" min={0} max={100} step="0.5" value={form.vatRate ?? 16} onChange={(event) => setForm({ ...form, vatRate: Number(event.target.value) })} />
+                        </label>
+                        <label className="admin-checkbox">
+                            <input type="checkbox" checked={form.pricesIncludeVat ?? true} onChange={(event) => setForm({ ...form, pricesIncludeVat: event.target.checked })} />
+                            Selling prices already include VAT
+                        </label>
+                    </>}
+                    <label>
                         Currency
                         <input
                             className="admin-input currency-input"

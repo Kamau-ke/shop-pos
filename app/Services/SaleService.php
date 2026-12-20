@@ -97,6 +97,9 @@ class SaleService
             throw ValidationException::withMessages(['discount' => 'Discount cannot be greater than the sale subtotal.']);
         }
         $discount = round($discount, 2);
+        if ($discount > 0 && ! $shop?->allow_discount) {
+            throw ValidationException::withMessages(['discount' => 'Discounts are switched off in the shop settings.']);
+        }
         $approval = $this->authoriseDiscount($cashier, $shop?->max_discount, $subtotal, $discount, $discountApprovalId);
 
         // Spread the discount over the VAT per line, so the sale's VAT total is exactly the sum of its lines.

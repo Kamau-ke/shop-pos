@@ -20,7 +20,7 @@ export default function ProductCatalogPage({ products }: { products: Page<Produc
         <main className="admin-page">
             <header className="admin-page-header">
                 <div><p className="eyebrow">CATALOG</p><h1>Products</h1></div>
-                <a className="secondary" href="/admin">Back to admin</a>
+                <a className="secondary" href="/admin/dashboard">Back to admin dashboard</a>
             </header>
             <section className="admin-card admin-table-card">
                 <table className="admin-table">

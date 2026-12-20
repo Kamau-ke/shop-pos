@@ -15,7 +15,7 @@ class ProfileController extends Controller
     {
         $user = $request->user()->loadMissing(['shop', 'roleRecord']);
         $permissions = $user->permissionCodes();
-        $isAdmin = $user->role === 'owner' || $user->roleRecord?->name === 'Admin';
+        $isAdmin = $user->isAdmin();
         $isCashier = strtolower((string) $user->role) === 'cashier' || strtolower((string) $user->roleRecord?->name) === 'cashier';
         $adminPermissions = ['dashboard.view', 'products.view', 'reports.view', 'staff.manage', 'settings.manage', 'discount.approve', 'sales.view_all', 'sales.void', 'sales.refund', 'suppliers.manage', 'activity.view', 'roles.manage', 'stock.view'];
         $currentShift = Shift::query()->where('cashier_id', $user->id)->whereNull('closed_at')->first();
@@ -46,7 +46,7 @@ class ProfileController extends Controller
         $user = $request->user();
         $data = $request->validate([
             'current_password' => ['required', 'string'],
-            'password' => ['required', 'string', 'min:1', 'max:4', 'confirmed'],
+            'password' => ['required', 'string', 'min:8', 'max:255', 'confirmed'],
         ]);
 
         $currentMatches = Hash::check($data['current_password'], $user->password)

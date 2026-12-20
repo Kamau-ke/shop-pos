@@ -10,18 +10,16 @@ import PaymentModal from '../../components/PaymentModal';
 import DiscountModal from '../../components/DiscountModal';
 import HeldSalesPage, { type HeldSale } from './HeldSalesPage';
 import SalesHistoryPage, { createSampleSales } from './SalesHistoryPage';
-import AdminPage from '../admin/AdminPage';
-import type { StaffMember } from '../admin/types';
 import { canAccess, canAccessAny } from '../../lib/permissions';
 
-interface SalePageProps { onLogout: () => void; onComplete: (sale: Sale) => void; initialProducts?: Product[]; initialProductsAsOf?: string; initialCategories?: string[]; initialExpiryLots?: ExpiryLot[]; initialStaff?: StaffMember[] }
+interface SalePageProps { onLogout: () => void; onComplete: (sale: Sale) => void; initialProducts?: Product[]; initialProductsAsOf?: string; initialCategories?: string[]; initialExpiryLots?: ExpiryLot[] }
 
 const localDateKey = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
-export default function SalePage({ onLogout, onComplete, initialProducts, initialProductsAsOf, initialCategories, initialExpiryLots = [], initialStaff }: SalePageProps) {
+export default function SalePage({ onLogout, onComplete, initialProducts, initialProductsAsOf, initialCategories, initialExpiryLots = [] }: SalePageProps) {
   type ShiftRecord = { id: number; openedAt: string | null; openingCash: number; closedAt: string | null; countedCash: number | null; expectedCash: number; open: boolean };
   const { auth, currentShift, shiftHistory = [] } = usePage<{ auth?: { user?: { id?: number; role?: string }; isAdmin?: boolean; permissions?: string[] }; currentShift?: ShiftRecord | null; shiftHistory?: ShiftRecord[] }>().props;
   const canHold = canAccess(auth, 'sale.hold');
@@ -59,7 +57,6 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   });
   const [showHeldSales, setShowHeldSales] = useState(requestedView === 'held');
   const [showSalesHistory, setShowSalesHistory] = useState(requestedView === 'history');
-  const [showAdmin, setShowAdmin] = useState(false);
   const shiftOpen = Boolean(currentShift?.open);
   const [sales, setSales] = useState<Sale[]>(() => { try { const saved = localStorage.getItem('pos-sales-history'); return saved ? JSON.parse(saved) as Sale[] : createSampleSales(); } catch { return createSampleSales(); } });
   const [toast, setToast] = useState('');
@@ -78,7 +75,7 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
   const filtered = useMemo(() => inventory.filter(product => product.active && (catalogView !== 'low-stock' || product.stock <= product.reorderLevel) && (category === 'All' || (product.categoryName ? product.categoryName === category : product.categoryId === categoryMap[category])) && `${product.name} ${product.sku ?? ''} ${product.barcode ?? ''}`.toLowerCase().includes(debouncedSearch.toLowerCase())), [inventory, category, debouncedSearch, catalogView]);
   const focusSearch = useCallback(() => requestAnimationFrame(() => searchRef.current?.focus()), []);
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 2200); }, []);
-  const openAdmin = () => { if (!canOpenAdmin) return; setShowHeldSales(false); setShowSalesHistory(false); setShowAdmin(true); };
+  const openAdmin = () => { if (!canOpenAdmin) return; router.get('/admin/dashboard'); };
   const handleShiftAction = () => {
     const amountLabel = shiftOpen ? 'Counted cash at close (KES)' : 'Opening cash (KES)';
     const entered = window.prompt(amountLabel, '0');
@@ -257,7 +254,6 @@ export default function SalePage({ onLogout, onComplete, initialProducts, initia
 
   if (showHeldSales && canHold) return <CashierLayout {...cashierLayoutProps} activeView="held" className="cashier-subpage-content"><HeldSalesPage sales={heldSales} onResume={resumeHeldSale} onDelete={id => setHeldSales(current => current.filter(sale => sale.id !== id))}/></CashierLayout>;
   if (showSalesHistory) return <CashierLayout {...cashierLayoutProps} activeView="history" className="cashier-subpage-content"><SalesHistoryPage sales={sales}/></CashierLayout>;
-  if (showAdmin) return <AdminPage staff={initialStaff} initialProducts={inventory} onBack={() => { refreshSales(); setShowAdmin(false); }} onSalesHistory={() => { refreshSales(); setShowAdmin(false); setShowSalesHistory(true); }} onLogout={onLogout}/>;
   return <CashierLayout {...cashierLayoutProps} activeView={catalogView === 'almost-expiry' ? 'available' : catalogView} className="cashier-sale-content"><main className="sale-layout">
     <ProductPanel filtered={filtered} categories={categoryNames} category={category} search={search} selected={selected} view={catalogView} expiryLots={initialExpiryLots} onViewChange={view => { setCatalogView(view); setSearch(''); setCategory('All'); }} searchRef={searchRef} onCategory={onCategoryChange} onSearch={setSearch} onSearchKey={handleSearchKey} onAdd={addProduct} onClearSearch={onClearSearch} onBarcode={onBarcode} onScanError={notify}/>
     <CartPanel cart={cart} selected={selected} subtotal={subtotal} discount={discount} total={total} onSelect={setSelected} onQuantity={changeQuantity} onRemove={removeProduct} onDiscount={() => setDiscountOpen(true)} onHold={holdSale} onClear={clearSale} onPay={startPayment} canRequestDiscount={canRequestDiscount} canHold={canHold}/>
